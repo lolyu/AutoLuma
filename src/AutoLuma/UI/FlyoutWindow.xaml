@@ -1,0 +1,320 @@
+<Window x:Class="AutoLuma.UI.FlyoutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AutoLuma"
+        Width="392"
+        SizeToContent="Height"
+        MaxHeight="640"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Topmost="True"
+        KeyDown="Window_KeyDown"
+        Deactivated="Window_Deactivated">
+    <Border Margin="10"
+            Background="{DynamicResource SurfaceBgBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="1"
+            CornerRadius="14">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="22" ShadowDepth="6" Opacity="0.35" Color="#000000" />
+        </Border.Effect>
+
+        <Grid Margin="14">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Grid Grid.Row="0" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="☀" FontSize="17" Foreground="{DynamicResource AccentBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                    <TextBlock Text="AutoLuma" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="RefreshDisplaysButton"
+                            Style="{StaticResource IconButtonStyle}"
+                            ToolTip="Detect / refresh displays"
+                            Click="RefreshDisplaysButton_Click"
+                            Margin="0,0,4,0">
+                        <TextBlock Text="↻" FontSize="15" FontWeight="Bold" />
+                    </Button>
+                    <Button x:Name="OpenSettingsButton"
+                            Style="{StaticResource IconButtonStyle}"
+                            ToolTip="Settings"
+                            Click="OpenSettingsButton_Click">
+                        <TextBlock Text="⚙" FontSize="14" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- Mode Selector Pills -->
+            <Border Grid.Row="1"
+                    Background="{DynamicResource PillBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="9"
+                    Padding="3"
+                    Margin="0,0,0,10">
+                <UniformGrid Columns="3">
+                    <RadioButton x:Name="ManualModeRadio"
+                                 GroupName="ModeGroup"
+                                 Style="{StaticResource ModePillRadioStyle}"
+                                 Content="Manual"
+                                 Click="ModeRadio_Click" />
+                    <RadioButton x:Name="DaylightModeRadio"
+                                 GroupName="ModeGroup"
+                                 Style="{StaticResource ModePillRadioStyle}"
+                                 Content="☀ Daylight"
+                                 Click="ModeRadio_Click" />
+                    <RadioButton x:Name="CameraModeRadio"
+                                 GroupName="ModeGroup"
+                                 Style="{StaticResource ModePillRadioStyle}"
+                                 Content="📷 Camera"
+                                 Click="ModeRadio_Click" />
+                </UniformGrid>
+            </Border>
+
+            <!-- Auto Mode Status Banner -->
+            <Border x:Name="AutoStatusCard"
+                    Grid.Row="2"
+                    Visibility="Collapsed"
+                    Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="11,9"
+                    Margin="0,0,0,10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock x:Name="AutoStatusTitleText"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="AutoStatusDetailText"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,8,0" />
+                        </StackPanel>
+
+                        <Button x:Name="AutoActionButton"
+                                Grid.Column="1"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Content="Sample Now"
+                                VerticalAlignment="Center"
+                                Click="AutoActionButton_Click" />
+                    </Grid>
+
+                    <!-- Ambient Light Bar (visible in Camera Mode) -->
+                    <Grid x:Name="AmbientBarRow" Grid.Row="1" Visibility="Collapsed" Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Height="6" CornerRadius="3" Background="{DynamicResource SliderTrackBrush}" VerticalAlignment="Center">
+                            <ProgressBar x:Name="AmbientProgressBar"
+                                         Minimum="0"
+                                         Maximum="100"
+                                         Height="6"
+                                         BorderThickness="0"
+                                         Background="Transparent"
+                                         Foreground="{DynamicResource SuccessBrush}" />
+                        </Border>
+                        <TextBlock x:Name="NextSampleCountdownText"
+                                   Grid.Column="1"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Margin="10,0,0,0"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+
+                    <TextBlock x:Name="AutoWarningText"
+                               Grid.Row="2"
+                               Visibility="Collapsed"
+                               FontSize="11"
+                               Foreground="{DynamicResource WarningBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,6,0,0" />
+                </Grid>
+            </Border>
+
+            <!-- Monitors List -->
+            <ScrollViewer Grid.Row="3"
+                          MaxHeight="340"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <ItemsControl x:Name="MonitorsItemsControl">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource CardBgBrush}"
+                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="12,10"
+                                        Margin="0,0,0,8">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <Grid Grid.Row="0" Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding IconGlyph}" FontSize="13" Margin="0,0,7,0" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding FriendlyName}"
+                                                           FontSize="13"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           MaxWidth="195"
+                                                           VerticalAlignment="Center" />
+                                                <Border Background="{DynamicResource PillBgBrush}"
+                                                        CornerRadius="4"
+                                                        Padding="5,1"
+                                                        Margin="7,0,0,0"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding ControlBadge}"
+                                                               FontSize="10"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Border>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Visibility="{Binding AutoBadgeVisibility}"
+                                                        Background="{DynamicResource AccentSoftBrush}"
+                                                        CornerRadius="4"
+                                                        Padding="5,1"
+                                                        Margin="0,0,6,0"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding AutoBadgeText}"
+                                                               FontSize="10"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource AccentBrush}" />
+                                                </Border>
+                                                <TextBlock Text="{Binding BrightnessText}"
+                                                           FontSize="15"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           Width="40"
+                                                           TextAlignment="Right" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Slider Grid.Row="1"
+                                                Style="{StaticResource FluentSliderStyle}"
+                                                Minimum="0"
+                                                Maximum="100"
+                                                SmallChange="1"
+                                                LargeChange="10"
+                                                IsEnabled="{Binding IsControllable}"
+                                                Value="{Binding Brightness, Mode=TwoWay}"
+                                                PreviewMouseWheel="MonitorSlider_PreviewMouseWheel"
+                                                Tag="{Binding}" />
+
+                                        <TextBlock Grid.Row="2"
+                                                   Text="{Binding StatusNote}"
+                                                   Visibility="{Binding StatusNoteVisibility}"
+                                                   FontSize="10.5"
+                                                   Foreground="{DynamicResource WarningBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,4,0,0" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock x:Name="NoMonitorsText"
+                               Visibility="Collapsed"
+                               Text="No displays detected. Click ↻ to scan again."
+                               FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               HorizontalAlignment="Center"
+                               Margin="0,16,0,16" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Linked Master Slider (shown when 2+ controllable displays are present) -->
+            <Border x:Name="MasterSliderCard"
+                    Grid.Row="4"
+                    Visibility="Collapsed"
+                    Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="12,8"
+                    Margin="0,2,0,8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Margin="0,0,0,4">
+                        <TextBlock Text="All Displays" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock x:Name="MasterPercentText" HorizontalAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="50%" />
+                    </Grid>
+                    <Slider x:Name="MasterSlider"
+                            Grid.Row="1"
+                            Style="{StaticResource FluentSliderStyle}"
+                            Minimum="0"
+                            Maximum="100"
+                            ValueChanged="MasterSlider_ValueChanged"
+                            PreviewMouseWheel="MasterSlider_PreviewMouseWheel" />
+                </Grid>
+            </Border>
+
+            <!-- Footer -->
+            <Grid Grid.Row="5" Margin="2,2,2,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="FooterStatusText"
+                           FontSize="11"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center"
+                           Text="Ready" />
+                <TextBlock Grid.Column="1"
+                           FontSize="11"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center"
+                           Margin="8,0,0,0"
+                           Text="Esc to close" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
