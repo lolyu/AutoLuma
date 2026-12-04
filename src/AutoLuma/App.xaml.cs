@@ -85,9 +85,13 @@ public partial class App : Application
         _trayIcon.ModeSelected += (_, mode) => _ = _coordinator.SetModeAsync(mode);
         _trayIcon.SampleOrRefreshRequested += (_, _) =>
         {
-            if (_coordinator.Settings.Mode == BrightnessMode.Camera)
+            if (_coordinator.Settings.Mode == BrightnessMode.Smart)
             {
-                _ = _coordinator.SampleCameraAsync(forceApply: true);
+                _ = _coordinator.EvaluateSmartAsync(forceWeatherRefresh: true, forceCameraCalibration: true);
+            }
+            else if (_coordinator.Settings.Mode == BrightnessMode.Camera)
+            {
+                _ = _coordinator.SampleCameraAsync(forceApply: true, isUserTriggered: true);
             }
             else if (_coordinator.Settings.Mode == BrightnessMode.Daylight)
             {
@@ -174,36 +178,47 @@ public partial class App : Application
 
         var cameraSensor = new WindowsCameraSensor();
         var cameras = await cameraSensor.GetAvailableCamerasAsync();
-        sb.AppendLine($"\n[RGB Cameras: {cameras.Count}]");
+        bool mediaBusy = MediaActivityDetector.IsCameraOrMicInUseByAnotherApp(out string? busyApp);
+        sb.AppendLine($"\n[RGB Cameras: {cameras.Count} | PrivacyGuardBusy={mediaBusy} ({busyApp ?? "none"})]");
         foreach (var c in cameras)
         {
             sb.AppendLine($"  - {c.Name} | Color={c.IsColorCamera} | Id={c.Id}");
         }
 
+        AmbientLightSample? camSample = null;
         if (cameras.Count > 0)
         {
-            var sample = await cameraSensor.CaptureSampleAsync(settings.Camera);
-            sb.AppendLine($"  Sample: Success={sample.Success}, Label={sample.AmbientLabel}, Luma={sample.TrimmedLuma:F3}, EV={sample.ExposureEv}, Ambient01={sample.AmbientLevel01:F3}, Target={sample.SuggestedBrightness}%, Err={sample.ErrorMessage}");
+            var controllable = monitorManager.Monitors.Where(m => m.IsControllable).ToList();
+            double? screenAvg = controllable.Count > 0 ? controllable.Average(m => m.CurrentBrightness) / 100.0 : null;
+            camSample = await cameraSensor.CaptureSampleAsync(settings.Camera, screenAvg, respectPrivacyGuard: false);
+            sb.AppendLine($"  Sample: Success={camSample.Success}, Label={camSample.AmbientLabel}, BgLuma={camSample.BackgroundLuma:F3}, CenterLuma={camSample.CenterLuma:F3}, EffectiveLuma={camSample.TrimmedLuma:F3}, EV={camSample.ExposureEv}, Ambient01={camSample.AmbientLevel01:F3}, Target={camSample.SuggestedBrightness}%, Err={camSample.ErrorMessage}");
         }
 
         var locService = new LocationService();
         var weatherService = new WeatherService();
         var loc = await locService.ResolveLocationAsync(settings.Daylight);
+        DaylightEvaluation? daylightEval = null;
         sb.AppendLine($"\n[Daylight & Weather]");
         if (loc is not null)
         {
             sb.AppendLine($"  Location: {loc.DisplayName} ({loc.Latitude:F4}, {loc.Longitude:F4}) via {loc.Source}");
             var weather = await weatherService.FetchCurrentWeatherAsync(loc);
-            var eval = DaylightBrightnessCalculator.Evaluate(
+            daylightEval = DaylightBrightnessCalculator.Evaluate(
                 loc.Latitude, loc.Longitude, loc.DisplayName, DateTimeOffset.Now, weather, settings.Daylight);
             sb.AppendLine($"  Weather: {(weather is null ? "Unavailable" : $"{weather.WeatherDescription}, Clouds={weather.CloudCoverPercent}%, Shortwave={weather.ShortwaveRadiationWm2} W/m2, Temp={weather.TemperatureC}C")}");
-            sb.AppendLine($"  Evaluation: SunElev={eval.SolarElevationDeg}°, HourAngle={eval.SolarHourAngleDeg}°, SolarF={eval.SolarFactor}, WeatherF={eval.WeatherFactor}, Boost={eval.AfternoonSunBoostApplied}, Target={eval.SuggestedBrightness}%");
-            sb.AppendLine($"  Summary: {eval.Summary}");
+            sb.AppendLine($"  Evaluation: SunElev={daylightEval.SolarElevationDeg}°, HourAngle={daylightEval.SolarHourAngleDeg}°, SolarF={daylightEval.SolarFactor}, WeatherF={daylightEval.WeatherFactor}, Boost={daylightEval.AfternoonSunBoostApplied}, Target={daylightEval.SuggestedBrightness}%");
+            sb.AppendLine($"  Summary: {daylightEval.Summary}");
         }
         else
         {
             sb.AppendLine("  Location: Could not auto-detect.");
         }
+
+        var smartEval = SmartBrightnessBlender.Blend(
+            daylightEval, camSample, settings.Smart, settings.Daylight, settings.Camera, DateTimeOffset.Now);
+        sb.AppendLine($"\n[Smart Hybrid Fusion]");
+        sb.AppendLine($"  DaylightSig={smartEval.DaylightSignal01:F3}, CameraSig={smartEval.CameraSignal01?.ToString("F3") ?? "n/a"}, BlendWeight={smartEval.CameraBlendWeight:F2}, FusedSig={smartEval.FusedSignal01:F3}, Target={smartEval.SuggestedBrightness}%");
+        sb.AppendLine($"  Summary: {smartEval.Summary}");
 
         string report = sb.ToString();
         if (!string.IsNullOrWhiteSpace(outputPath))

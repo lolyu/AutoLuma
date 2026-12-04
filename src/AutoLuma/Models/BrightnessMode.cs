@@ -4,7 +4,8 @@ public enum BrightnessMode
 {
     Manual = 0,
     Daylight = 1,
-    Camera = 2
+    Camera = 2,
+    Smart = 3
 }
 
 public enum DisplayControlMethod
@@ -24,7 +25,8 @@ public enum AppThemePreference
 public enum ManualDragBehavior
 {
     SwitchToManual = 0,
-    AdjustMonitorOffset = 1
+    AdjustMonitorOffset = 1,
+    LearnPreference = 2
 }
 
 public enum LocationSourceMode

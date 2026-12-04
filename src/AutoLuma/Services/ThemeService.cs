@@ -7,6 +7,8 @@ namespace AutoLuma.Services;
 
 public static class ThemeService
 {
+    public static event EventHandler? ThemeApplied;
+
     public static bool IsSystemLightTheme()
     {
         try
@@ -32,6 +34,12 @@ public static class ThemeService
         _ => IsSystemLightTheme()
     };
 
+    public static Color GetBorderColor(AppThemePreference preference)
+    {
+        bool light = ShouldUseLightTheme(preference);
+        return (Color)ColorConverter.ConvertFromString(light ? "#D4DBE6" : "#3A4052");
+    }
+
     public static void ApplyTheme(AppThemePreference preference)
     {
         var app = Application.Current;
@@ -45,40 +53,56 @@ public static class ThemeService
 
         if (light)
         {
-            SetBrush(res, "SurfaceBgBrush", "#F5F7FA");
+            SetBrush(res, "SurfaceBgBrush", "#F4F6FA");
+            SetBrush(res, "FlyoutSurfaceBrush", "#EFF3F9");
+            SetBrush(res, "SidebarBgBrush", "#EAEFF7");
             SetBrush(res, "CardBgBrush", "#FFFFFF");
-            SetBrush(res, "CardHoverBrush", "#EEF2F7");
-            SetBrush(res, "BorderSubtleBrush", "#D8DEE9");
-            SetBrush(res, "TextPrimaryBrush", "#161922");
-            SetBrush(res, "TextSecondaryBrush", "#5B6475");
-            SetBrush(res, "PillBgBrush", "#E8EDF5");
+            SetBrush(res, "CardHoverBrush", "#F1F5FB");
+            SetBrush(res, "BorderSubtleBrush", "#D6DDE8");
+            SetBrush(res, "TextPrimaryBrush", "#141821");
+            SetBrush(res, "TextSecondaryBrush", "#5A6475");
+            SetBrush(res, "PillBgBrush", "#E6ECF5");
             SetBrush(res, "AccentBrush", "#2563EB");
             SetBrush(res, "AccentHoverBrush", "#1D4ED8");
             SetBrush(res, "AccentSoftBrush", "#DBEAFE");
             SetBrush(res, "AccentTextBrush", "#FFFFFF");
+            SetBrush(res, "SmartBadgeBgBrush", "#EDE9FE");
+            SetBrush(res, "SmartBadgeFgBrush", "#6D28D9");
             SetBrush(res, "SliderTrackBrush", "#CBD5E1");
-            SetBrush(res, "SuccessBrush", "#16A34A");
-            SetBrush(res, "WarningBrush", "#D97706");
+            SetBrush(res, "ToggleTrackOffBrush", "#CBD5E1");
+            SetBrush(res, "SuccessBrush", "#15803D");
+            SetBrush(res, "SuccessSoftBrush", "#DCFCE7");
+            SetBrush(res, "WarningBrush", "#B45309");
             SetBrush(res, "InputBgBrush", "#FFFFFF");
+            SetBrush(res, "GraphGridBrush", "#E2E8F0");
         }
         else
         {
-            SetBrush(res, "SurfaceBgBrush", "#1C1E24");
-            SetBrush(res, "CardBgBrush", "#262932");
-            SetBrush(res, "CardHoverBrush", "#2F3340");
-            SetBrush(res, "BorderSubtleBrush", "#383D4C");
-            SetBrush(res, "TextPrimaryBrush", "#F3F5F9");
-            SetBrush(res, "TextSecondaryBrush", "#9AA3B5");
-            SetBrush(res, "PillBgBrush", "#181A20");
+            SetBrush(res, "SurfaceBgBrush", "#1B1D23");
+            SetBrush(res, "FlyoutSurfaceBrush", "#1E2027");
+            SetBrush(res, "SidebarBgBrush", "#16181E");
+            SetBrush(res, "CardBgBrush", "#252832");
+            SetBrush(res, "CardHoverBrush", "#2E3240");
+            SetBrush(res, "BorderSubtleBrush", "#363B4B");
+            SetBrush(res, "TextPrimaryBrush", "#F3F5FA");
+            SetBrush(res, "TextSecondaryBrush", "#9BA4B6");
+            SetBrush(res, "PillBgBrush", "#15171D");
             SetBrush(res, "AccentBrush", "#4F8EF7");
-            SetBrush(res, "AccentHoverBrush", "#6BA1FA");
-            SetBrush(res, "AccentSoftBrush", "#223354");
+            SetBrush(res, "AccentHoverBrush", "#6AA2FA");
+            SetBrush(res, "AccentSoftBrush", "#203354");
             SetBrush(res, "AccentTextBrush", "#FFFFFF");
-            SetBrush(res, "SliderTrackBrush", "#454B5C");
+            SetBrush(res, "SmartBadgeBgBrush", "#2D234A");
+            SetBrush(res, "SmartBadgeFgBrush", "#C4B5FD");
+            SetBrush(res, "SliderTrackBrush", "#434A5C");
+            SetBrush(res, "ToggleTrackOffBrush", "#434A5C");
             SetBrush(res, "SuccessBrush", "#34D399");
+            SetBrush(res, "SuccessSoftBrush", "#17372B");
             SetBrush(res, "WarningBrush", "#FBBF24");
-            SetBrush(res, "InputBgBrush", "#1E2129");
+            SetBrush(res, "InputBgBrush", "#1A1D24");
+            SetBrush(res, "GraphGridBrush", "#313646");
         }
+
+        ThemeApplied?.Invoke(null, EventArgs.Empty);
     }
 
     private static void SetBrush(ResourceDictionary resources, string key, string hex)

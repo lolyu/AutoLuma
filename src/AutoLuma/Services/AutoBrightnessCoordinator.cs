@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using AutoLuma.Models;
 using AutoLuma.Services.Camera;
 using AutoLuma.Services.Daylight;
 using AutoLuma.Services.Display;
+using Microsoft.Win32;
 
 namespace AutoLuma.Services;
 
@@ -13,22 +15,32 @@ public sealed class AutoBrightnessCoordinator : IDisposable
     private readonly ICameraBrightnessSensor _cameraSensor;
     private readonly SettingsService _settingsService;
     private readonly Func<DateTimeOffset> _clock;
+    private readonly int _learnDebounceMs;
+    private readonly bool _hookSystemEvents;
 
     private readonly SemaphoreSlim _evalGate = new(1, 1);
     private readonly Timer _schedulerTimer;
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _learnDebounceTokens = new(StringComparer.OrdinalIgnoreCase);
 
     private GeoLocation? _resolvedLocation;
     private WeatherData? _cachedWeather;
     private DateTimeOffset _lastWeatherFetch = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastSmartCameraAttempt = DateTimeOffset.MinValue;
     private DateTimeOffset _nextCameraSampleUtc = DateTimeOffset.MinValue;
+    private AmbientLightSample? _lastSuccessfulCameraSample;
     private int? _lastAppliedAutoBase;
+    private (double Signal01, int BaseBrightness, int MinB, int MaxB)? _lastAppliedAutoContext;
     private bool _disposed;
 
     public AppSettings Settings { get; }
+    public SmartFusionEvaluation? LastSmartEvaluation { get; private set; }
     public DaylightEvaluation? LastDaylightEvaluation { get; private set; }
     public AmbientLightSample? LastCameraSample { get; private set; }
+    public double? CurrentAutoSignal01 { get; private set; }
+    public string LastLearningNote { get; private set; } = string.Empty;
+
     public DateTimeOffset? NextCameraSampleAt =>
-        Settings.Mode == BrightnessMode.Camera && _nextCameraSampleUtc > DateTimeOffset.MinValue
+        (Settings.Mode is BrightnessMode.Camera or BrightnessMode.Smart) && _nextCameraSampleUtc > DateTimeOffset.MinValue
             ? _nextCameraSampleUtc.ToLocalTime()
             : null;
 
@@ -44,7 +56,9 @@ public sealed class AutoBrightnessCoordinator : IDisposable
         ILocationService locationService,
         IWeatherService weatherService,
         ICameraBrightnessSensor cameraSensor,
-        Func<DateTimeOffset>? clock = null)
+        Func<DateTimeOffset>? clock = null,
+        int learnDebounceMs = 450,
+        bool hookSystemEvents = true)
     {
         Settings = settings;
         _settingsService = settingsService;
@@ -53,8 +67,23 @@ public sealed class AutoBrightnessCoordinator : IDisposable
         _weatherService = weatherService;
         _cameraSensor = cameraSensor;
         _clock = clock ?? (() => DateTimeOffset.Now);
+        _learnDebounceMs = Math.Max(0, learnDebounceMs);
+        _hookSystemEvents = hookSystemEvents;
 
         _monitorManager.MonitorsChanged += OnMonitorsChanged;
+        _monitorManager.SystemResumed += OnSystemResumed;
+
+        if (_hookSystemEvents)
+        {
+            try
+            {
+                SystemEvents.SessionSwitch += OnSessionSwitch;
+            }
+            catch
+            {
+            }
+        }
+
         _schedulerTimer = new Timer(_ => _ = OnTimerTickAsync(), null, Timeout.Infinite, Timeout.Infinite);
     }
 
@@ -63,18 +92,25 @@ public sealed class AutoBrightnessCoordinator : IDisposable
         await _monitorManager.RefreshMonitorsAsync(cancellationToken).ConfigureAwait(false);
         ConfigureScheduler();
 
-        if (Settings.Mode == BrightnessMode.Daylight)
+        switch (Settings.Mode)
         {
-            await EvaluateDaylightAsync(forceWeatherRefresh: true, cancellationToken).ConfigureAwait(false);
-        }
-        else if (Settings.Mode == BrightnessMode.Camera)
-        {
-            await SampleCameraAsync(forceApply: true, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            StatusMessage = "Manual control";
-            StateChanged?.Invoke(this, EventArgs.Empty);
+            case BrightnessMode.Smart:
+                await EvaluateSmartAsync(forceWeatherRefresh: true, forceCameraCalibration: true, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case BrightnessMode.Daylight:
+                await EvaluateDaylightAsync(forceWeatherRefresh: true, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case BrightnessMode.Camera:
+                await SampleCameraAsync(forceApply: true, isUserTriggered: false, cancellationToken).ConfigureAwait(false);
+                break;
+
+            default:
+                StatusMessage = "Manual control";
+                StateChanged?.Invoke(this, EventArgs.Empty);
+                break;
         }
     }
 
@@ -82,23 +118,33 @@ public sealed class AutoBrightnessCoordinator : IDisposable
     {
         Settings.Mode = mode;
         _lastAppliedAutoBase = null;
+        _lastAppliedAutoContext = null;
+        LastLearningNote = string.Empty;
         _settingsService.Save(Settings);
 
         ConfigureScheduler();
         StateChanged?.Invoke(this, EventArgs.Empty);
 
-        if (mode == BrightnessMode.Daylight)
+        switch (mode)
         {
-            await EvaluateDaylightAsync(forceWeatherRefresh: false, cancellationToken).ConfigureAwait(false);
-        }
-        else if (mode == BrightnessMode.Camera)
-        {
-            await SampleCameraAsync(forceApply: true, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            StatusMessage = "Manual control";
-            StateChanged?.Invoke(this, EventArgs.Empty);
+            case BrightnessMode.Smart:
+                await EvaluateSmartAsync(forceWeatherRefresh: false, forceCameraCalibration: true, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case BrightnessMode.Daylight:
+                await EvaluateDaylightAsync(forceWeatherRefresh: false, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case BrightnessMode.Camera:
+                await SampleCameraAsync(forceApply: true, isUserTriggered: true, cancellationToken).ConfigureAwait(false);
+                break;
+
+            default:
+                CurrentAutoSignal01 = null;
+                StatusMessage = "Manual control";
+                StateChanged?.Invoke(this, EventArgs.Empty);
+                break;
         }
     }
 
@@ -110,6 +156,17 @@ public sealed class AutoBrightnessCoordinator : IDisposable
 
         if (Settings.Mode != BrightnessMode.Manual)
         {
+            if (Settings.ManualDragBehavior == ManualDragBehavior.LearnPreference
+                && Settings.AdaptiveLearningEnabled
+                && monitor is not null
+                && CurrentAutoSignal01.HasValue)
+            {
+                await _monitorManager.SetBrightnessAsync(monitorId, clamped, smooth: false, cancellationToken: cancellationToken)
+                    .ConfigureAwait(false);
+                ScheduleLearnedSample(monitor, CurrentAutoSignal01.Value, clamped);
+                return;
+            }
+
             if (Settings.ManualDragBehavior == ManualDragBehavior.AdjustMonitorOffset
                 && monitor is not null
                 && _lastAppliedAutoBase.HasValue)
@@ -125,9 +182,11 @@ public sealed class AutoBrightnessCoordinator : IDisposable
                 return;
             }
 
-            // Default behavior: dragging a slider takes manual control immediately.
+            // SwitchToManual behavior: dragging a slider takes manual control immediately.
             Settings.Mode = BrightnessMode.Manual;
             _lastAppliedAutoBase = null;
+            _lastAppliedAutoContext = null;
+            CurrentAutoSignal01 = null;
             ConfigureScheduler();
             StatusMessage = "Switched to Manual";
         }
@@ -152,6 +211,8 @@ public sealed class AutoBrightnessCoordinator : IDisposable
         {
             Settings.Mode = BrightnessMode.Manual;
             _lastAppliedAutoBase = null;
+            _lastAppliedAutoContext = null;
+            CurrentAutoSignal01 = null;
             ConfigureScheduler();
             StatusMessage = "Switched to Manual";
         }
@@ -185,9 +246,9 @@ public sealed class AutoBrightnessCoordinator : IDisposable
             monitor.Offset = pref.Offset;
             monitor.IsExcludedFromAuto = pref.ExcludedFromAuto;
 
-            if (Settings.Mode != BrightnessMode.Manual && !excludedFromAuto && _lastAppliedAutoBase.HasValue)
+            if (Settings.Mode != BrightnessMode.Manual && !excludedFromAuto && _lastAppliedAutoContext is { } ctx)
             {
-                int target = Math.Clamp(_lastAppliedAutoBase.Value + monitor.Offset, 0, 100);
+                int target = ComputeTargetForMonitor(monitor, ctx.Signal01, ctx.BaseBrightness, ctx.MinB, ctx.MaxB);
                 await _monitorManager.SetBrightnessAsync(
                     monitor.Id,
                     target,
@@ -200,12 +261,38 @@ public sealed class AutoBrightnessCoordinator : IDisposable
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public async Task ResetMonitorLearnedCurveAsync(string monitorId, CancellationToken cancellationToken = default)
+    {
+        var pref = Settings.GetOrCreateMonitorPreference(monitorId);
+        pref.LearnedCurvePoints.Clear();
+        _settingsService.Save(Settings);
+
+        var monitor = _monitorManager.Monitors.FirstOrDefault(m =>
+            string.Equals(m.Id, monitorId, StringComparison.OrdinalIgnoreCase));
+        if (monitor is not null)
+        {
+            monitor.LearnedPointCount = 0;
+            if (Settings.Mode != BrightnessMode.Manual && !monitor.IsExcludedFromAuto && _lastAppliedAutoContext is { } ctx)
+            {
+                int target = ComputeTargetForMonitor(monitor, ctx.Signal01, ctx.BaseBrightness, ctx.MinB, ctx.MaxB);
+                await _monitorManager.SetBrightnessAsync(
+                    monitor.Id,
+                    target,
+                    smooth: Settings.SmoothTransitions,
+                    transitionMs: Settings.TransitionDurationMs,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        LastLearningNote = string.Empty;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public async Task ApplySettingsChangesAsync(bool forceRefreshAuto = true, CancellationToken cancellationToken = default)
     {
         Settings.Normalize();
         _settingsService.Save(Settings);
 
-        // Invalidate cached location/weather if user switched location settings.
         _resolvedLocation = null;
         if (forceRefreshAuto)
         {
@@ -215,17 +302,110 @@ public sealed class AutoBrightnessCoordinator : IDisposable
 
         ConfigureScheduler();
 
-        if (forceRefreshAuto && Settings.Mode == BrightnessMode.Daylight)
+        if (forceRefreshAuto && Settings.Mode == BrightnessMode.Smart)
+        {
+            await EvaluateSmartAsync(forceWeatherRefresh: true, forceCameraCalibration: true, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        else if (forceRefreshAuto && Settings.Mode == BrightnessMode.Daylight)
         {
             await EvaluateDaylightAsync(forceWeatherRefresh: true, cancellationToken).ConfigureAwait(false);
         }
         else if (forceRefreshAuto && Settings.Mode == BrightnessMode.Camera)
         {
-            await SampleCameraAsync(forceApply: true, cancellationToken).ConfigureAwait(false);
+            await SampleCameraAsync(forceApply: true, isUserTriggered: true, cancellationToken).ConfigureAwait(false);
         }
         else
         {
             StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public async Task<SmartFusionEvaluation> EvaluateSmartAsync(
+        bool forceWeatherRefresh = false,
+        bool forceCameraCalibration = false,
+        CancellationToken cancellationToken = default)
+    {
+        await _evalGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            IsSampling = true;
+            StatusMessage = forceCameraCalibration
+                ? "Calibrating Smart Mode (daylight + indoor camera)..."
+                : "Updating Smart Mode...";
+            StateChanged?.Invoke(this, EventArgs.Empty);
+
+            DateTimeOffset now = _clock();
+            var daylightEval = await ComputeDaylightCoreAsync(forceWeatherRefresh, now, cancellationToken)
+                .ConfigureAwait(false);
+            if (daylightEval is not null)
+            {
+                LastDaylightEvaluation = daylightEval;
+            }
+
+            bool cameraDue = forceCameraCalibration
+                || _lastSmartCameraAttempt == DateTimeOffset.MinValue
+                || (now - _lastSmartCameraAttempt) >= TimeSpan.FromMinutes(Settings.Smart.CameraCalibrationIntervalMinutes);
+
+            AmbientLightSample? sampleForBlend = _lastSuccessfulCameraSample;
+            if (cameraDue)
+            {
+                _lastSmartCameraAttempt = now;
+                _nextCameraSampleUtc = now.ToUniversalTime().AddMinutes(Settings.Smart.CameraCalibrationIntervalMinutes);
+
+                double? screenAvg01 = GetAverageScreenBrightness01();
+                bool guard = !forceCameraCalibration && Settings.Smart.SkipWhenCameraOrMicInUse;
+                var sample = await _cameraSensor.CaptureSampleAsync(
+                    Settings.Camera,
+                    currentScreenBrightness01: screenAvg01,
+                    respectPrivacyGuard: guard,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                LastCameraSample = sample;
+                if (sample.Success)
+                {
+                    _lastSuccessfulCameraSample = sample;
+                    sampleForBlend = sample;
+                }
+                else if (sampleForBlend is null)
+                {
+                    sampleForBlend = sample;
+                }
+            }
+
+            var fused = SmartBrightnessBlender.Blend(
+                daylightEval,
+                sampleForBlend,
+                Settings.Smart,
+                Settings.Daylight,
+                Settings.Camera,
+                now);
+
+            LastSmartEvaluation = fused;
+            CurrentAutoSignal01 = fused.FusedSignal01;
+            StatusMessage = fused.Summary;
+
+            if (Settings.Mode == BrightnessMode.Smart)
+            {
+                int minB = Math.Min(Settings.Daylight.MinBrightness, Settings.Camera.MinBrightness);
+                int maxB = Math.Max(Settings.Daylight.MaxBrightness, Settings.Camera.MaxBrightness);
+                await ApplyAutoTargetAsync(
+                    fused.FusedSignal01,
+                    fused.SuggestedBrightness,
+                    minB,
+                    maxB,
+                    forceApply: forceCameraCalibration || forceWeatherRefresh || !_lastAppliedAutoBase.HasValue,
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            StateChanged?.Invoke(this, EventArgs.Empty);
+            return fused;
+        }
+        finally
+        {
+            IsSampling = false;
+            StateChanged?.Invoke(this, EventArgs.Empty);
+            _evalGate.Release();
         }
     }
 
@@ -240,62 +420,30 @@ public sealed class AutoBrightnessCoordinator : IDisposable
             StatusMessage = "Updating daylight & weather...";
             StateChanged?.Invoke(this, EventArgs.Empty);
 
-            if (_resolvedLocation is null || forceWeatherRefresh)
-            {
-                var loc = await _locationService.ResolveLocationAsync(Settings.Daylight, cancellationToken)
-                    .ConfigureAwait(false);
+            DateTimeOffset now = _clock();
+            var eval = await ComputeDaylightCoreAsync(forceWeatherRefresh, now, cancellationToken)
+                .ConfigureAwait(false);
 
-                if (loc is not null)
-                {
-                    _resolvedLocation = loc;
-                    if (Settings.Daylight.LocationMode == LocationSourceMode.Auto)
-                    {
-                        Settings.Daylight.Latitude = loc.Latitude;
-                        Settings.Daylight.Longitude = loc.Longitude;
-                        Settings.Daylight.LocationName = loc.DisplayName;
-                        _settingsService.Save(Settings);
-                    }
-                }
-            }
-
-            if (_resolvedLocation is null)
+            if (eval is null)
             {
                 StatusMessage = "Location unavailable — set your city in Settings → Daylight";
                 StateChanged?.Invoke(this, EventArgs.Empty);
                 return null;
             }
 
-            DateTimeOffset now = _clock();
-            bool weatherStale = _cachedWeather is null
-                || forceWeatherRefresh
-                || (now - _lastWeatherFetch) >= TimeSpan.FromMinutes(Settings.Daylight.WeatherRefreshIntervalMinutes);
-
-            if (weatherStale)
-            {
-                var fetched = await _weatherService.FetchCurrentWeatherAsync(_resolvedLocation, cancellationToken)
-                    .ConfigureAwait(false);
-                if (fetched is not null)
-                {
-                    _cachedWeather = fetched;
-                    _lastWeatherFetch = now;
-                }
-            }
-
-            var eval = DaylightBrightnessCalculator.Evaluate(
-                _resolvedLocation.Latitude,
-                _resolvedLocation.Longitude,
-                _resolvedLocation.DisplayName,
-                now,
-                _cachedWeather,
-                Settings.Daylight);
-
             LastDaylightEvaluation = eval;
+            CurrentAutoSignal01 = eval.CombinedFactor;
             StatusMessage = eval.Summary;
 
             if (Settings.Mode == BrightnessMode.Daylight)
             {
-                await ApplyAutoTargetAsync(eval.SuggestedBrightness, forceApply: true, cancellationToken)
-                    .ConfigureAwait(false);
+                await ApplyAutoTargetAsync(
+                    eval.CombinedFactor,
+                    eval.SuggestedBrightness,
+                    Settings.Daylight.MinBrightness,
+                    Settings.Daylight.MaxBrightness,
+                    forceApply: true,
+                    cancellationToken).ConfigureAwait(false);
             }
 
             StateChanged?.Invoke(this, EventArgs.Empty);
@@ -311,6 +459,7 @@ public sealed class AutoBrightnessCoordinator : IDisposable
 
     public async Task<AmbientLightSample> SampleCameraAsync(
         bool forceApply = false,
+        bool isUserTriggered = false,
         CancellationToken cancellationToken = default)
     {
         await _evalGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -320,19 +469,31 @@ public sealed class AutoBrightnessCoordinator : IDisposable
             StatusMessage = "Sampling ambient light from camera...";
             StateChanged?.Invoke(this, EventArgs.Empty);
 
-            var sample = await _cameraSensor.CaptureSampleAsync(Settings.Camera, cancellationToken)
-                .ConfigureAwait(false);
+            double? screenAvg01 = GetAverageScreenBrightness01();
+            bool guard = !isUserTriggered && Settings.Camera.SkipWhenCameraOrMicInUse;
+            var sample = await _cameraSensor.CaptureSampleAsync(
+                Settings.Camera,
+                currentScreenBrightness01: screenAvg01,
+                respectPrivacyGuard: guard,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
 
             LastCameraSample = sample;
             _nextCameraSampleUtc = _clock().ToUniversalTime().AddMinutes(Settings.Camera.SampleIntervalMinutes);
 
             if (sample.Success)
             {
+                _lastSuccessfulCameraSample = sample;
+                CurrentAutoSignal01 = sample.AmbientLevel01;
                 StatusMessage = $"{sample.AmbientLabel} room ({sample.CameraName}) → {sample.SuggestedBrightness}%";
                 if (Settings.Mode == BrightnessMode.Camera)
                 {
-                    await ApplyAutoTargetAsync(sample.SuggestedBrightness, forceApply, cancellationToken)
-                        .ConfigureAwait(false);
+                    await ApplyAutoTargetAsync(
+                        sample.AmbientLevel01,
+                        sample.SuggestedBrightness,
+                        Settings.Camera.MinBrightness,
+                        Settings.Camera.MaxBrightness,
+                        forceApply,
+                        cancellationToken).ConfigureAwait(false);
                 }
             }
             else
@@ -351,33 +512,182 @@ public sealed class AutoBrightnessCoordinator : IDisposable
         }
     }
 
-    private async Task ApplyAutoTargetAsync(int suggestedBase, bool forceApply, CancellationToken cancellationToken)
+    private async Task<DaylightEvaluation?> ComputeDaylightCoreAsync(
+        bool forceWeatherRefresh,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (_resolvedLocation is null || forceWeatherRefresh)
+        {
+            var loc = await _locationService.ResolveLocationAsync(Settings.Daylight, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (loc is not null)
+            {
+                _resolvedLocation = loc;
+                if (Settings.Daylight.LocationMode == LocationSourceMode.Auto)
+                {
+                    Settings.Daylight.Latitude = loc.Latitude;
+                    Settings.Daylight.Longitude = loc.Longitude;
+                    Settings.Daylight.LocationName = loc.DisplayName;
+                    _settingsService.Save(Settings);
+                }
+            }
+        }
+
+        if (_resolvedLocation is null)
+        {
+            return null;
+        }
+
+        bool weatherStale = _cachedWeather is null
+            || forceWeatherRefresh
+            || (now - _lastWeatherFetch) >= TimeSpan.FromMinutes(Settings.Daylight.WeatherRefreshIntervalMinutes);
+
+        if (weatherStale)
+        {
+            var fetched = await _weatherService.FetchCurrentWeatherAsync(_resolvedLocation, cancellationToken)
+                .ConfigureAwait(false);
+            if (fetched is not null)
+            {
+                _cachedWeather = fetched;
+                _lastWeatherFetch = now;
+            }
+        }
+
+        return DaylightBrightnessCalculator.Evaluate(
+            _resolvedLocation.Latitude,
+            _resolvedLocation.Longitude,
+            _resolvedLocation.DisplayName,
+            now,
+            _cachedWeather,
+            Settings.Daylight);
+    }
+
+    private async Task ApplyAutoTargetAsync(
+        double signal01,
+        int suggestedBase,
+        int minB,
+        int maxB,
+        bool forceApply,
+        CancellationToken cancellationToken)
     {
         int clamped = Math.Clamp(suggestedBase, 0, 100);
 
         if (!forceApply
-            && Settings.Mode == BrightnessMode.Camera
+            && Settings.Mode is BrightnessMode.Camera or BrightnessMode.Smart
             && _lastAppliedAutoBase.HasValue
             && Math.Abs(clamped - _lastAppliedAutoBase.Value) < Settings.Camera.DeadbandPercent)
         {
             return;
         }
 
-        // Gentle EMA smoothing for periodic camera readings so a fleeting shadow doesn't jolt the screen.
-        int applied = clamped;
-        if (!forceApply && Settings.Mode == BrightnessMode.Camera && _lastAppliedAutoBase.HasValue)
+        // Gentle EMA smoothing for periodic camera/smart readings so fleeting shadows don't jolt the screen.
+        int appliedBase = clamped;
+        double appliedSignal = signal01;
+        if (!forceApply && Settings.Mode is BrightnessMode.Camera or BrightnessMode.Smart && _lastAppliedAutoBase.HasValue)
         {
-            applied = (int)Math.Round(_lastAppliedAutoBase.Value * 0.3 + clamped * 0.7);
+            appliedBase = (int)Math.Round(_lastAppliedAutoBase.Value * 0.3 + clamped * 0.7);
+            if (_lastAppliedAutoContext is { } prevCtx)
+            {
+                appliedSignal = prevCtx.Signal01 * 0.3 + signal01 * 0.7;
+            }
         }
 
-        _lastAppliedAutoBase = applied;
+        _lastAppliedAutoBase = appliedBase;
+        _lastAppliedAutoContext = (appliedSignal, appliedBase, minB, maxB);
 
-        await _monitorManager.SetAllMonitorsBrightnessAsync(
-            applied,
-            applyOffsetsAndExclusions: true,
-            smooth: Settings.SmoothTransitions,
-            transitionMs: Settings.TransitionDurationMs,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+        var tasks = new List<Task>();
+        foreach (var monitor in _monitorManager.Monitors)
+        {
+            if (!monitor.IsControllable || monitor.IsExcludedFromAuto)
+            {
+                continue;
+            }
+
+            int target = ComputeTargetForMonitor(monitor, appliedSignal, appliedBase, minB, maxB);
+            tasks.Add(_monitorManager.SetBrightnessAsync(
+                monitor.Id,
+                target,
+                smooth: Settings.SmoothTransitions,
+                transitionMs: Settings.TransitionDurationMs,
+                cancellationToken: cancellationToken));
+        }
+
+        await Task.WhenAll(tasks).ConfigureAwait(false);
+    }
+
+    private int ComputeTargetForMonitor(MonitorInfo monitor, double signal01, int baseBrightness, int minB, int maxB)
+    {
+        if (Settings.AdaptiveLearningEnabled)
+        {
+            var pref = Settings.GetOrCreateMonitorPreference(monitor.Id);
+            if (pref.LearnedCurvePoints.Count > 0)
+            {
+                int personalBase = AdaptiveBrightnessCurve.Evaluate(
+                    signal01,
+                    baseBrightness,
+                    pref.LearnedCurvePoints,
+                    minB,
+                    maxB);
+                return Math.Clamp(personalBase + monitor.Offset, 0, 100);
+            }
+        }
+
+        return Math.Clamp(baseBrightness + monitor.Offset, 0, 100);
+    }
+
+    private void ScheduleLearnedSample(MonitorInfo monitor, double signal01, int userBrightness)
+    {
+        if (_learnDebounceMs == 0)
+        {
+            CommitLearnedSample(monitor, signal01, userBrightness);
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        var prev = _learnDebounceTokens.AddOrUpdate(monitor.Id, cts, (_, old) =>
+        {
+            try { old.Cancel(); } catch { }
+            old.Dispose();
+            return cts;
+        });
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(_learnDebounceMs, cts.Token).ConfigureAwait(false);
+                CommitLearnedSample(monitor, signal01, userBrightness);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        });
+    }
+
+    private void CommitLearnedSample(MonitorInfo monitor, double signal01, int userBrightness)
+    {
+        var pref = Settings.GetOrCreateMonitorPreference(monitor.Id);
+        // Store personal preference normalized before vertical offset so future offset changes remain additive.
+        int targetWithoutOffset = Math.Clamp(userBrightness - monitor.Offset, 0, 100);
+        AdaptiveBrightnessCurve.RecordSample(pref.LearnedCurvePoints, signal01, targetWithoutOffset, _clock());
+
+        monitor.LearnedPointCount = pref.LearnedCurvePoints.Count;
+        LastLearningNote = $"Learned {userBrightness}% for {monitor.FriendlyName} ({pref.LearnedCurvePoints.Count} pt{(pref.LearnedCurvePoints.Count == 1 ? "" : "s")})";
+        _settingsService.Save(Settings);
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private double? GetAverageScreenBrightness01()
+    {
+        var controllable = _monitorManager.Monitors.Where(m => m.IsControllable).ToList();
+        if (controllable.Count == 0)
+        {
+            return null;
+        }
+
+        return controllable.Average(m => m.CurrentBrightness) / 100.0;
     }
 
     private void ConfigureScheduler()
@@ -389,6 +699,12 @@ public sealed class AutoBrightnessCoordinator : IDisposable
 
         switch (Settings.Mode)
         {
+            case BrightnessMode.Smart:
+                int smartTickMs = Math.Max(1, Math.Min(Settings.Daylight.SolarUpdateIntervalMinutes, Settings.Smart.CameraCalibrationIntervalMinutes)) * 60_000;
+                _nextCameraSampleUtc = _clock().ToUniversalTime().AddMinutes(Settings.Smart.CameraCalibrationIntervalMinutes);
+                _schedulerTimer.Change(smartTickMs, smartTickMs);
+                break;
+
             case BrightnessMode.Daylight:
                 int daylightMs = Math.Max(1, Settings.Daylight.SolarUpdateIntervalMinutes) * 60_000;
                 _nextCameraSampleUtc = DateTimeOffset.MinValue;
@@ -417,13 +733,17 @@ public sealed class AutoBrightnessCoordinator : IDisposable
 
         try
         {
-            if (Settings.Mode == BrightnessMode.Daylight)
+            if (Settings.Mode == BrightnessMode.Smart)
+            {
+                await EvaluateSmartAsync(forceWeatherRefresh: false, forceCameraCalibration: false).ConfigureAwait(false);
+            }
+            else if (Settings.Mode == BrightnessMode.Daylight)
             {
                 await EvaluateDaylightAsync(forceWeatherRefresh: false).ConfigureAwait(false);
             }
             else if (Settings.Mode == BrightnessMode.Camera)
             {
-                await SampleCameraAsync(forceApply: false).ConfigureAwait(false);
+                await SampleCameraAsync(forceApply: false, isUserTriggered: false).ConfigureAwait(false);
             }
         }
         catch
@@ -431,26 +751,70 @@ public sealed class AutoBrightnessCoordinator : IDisposable
         }
     }
 
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason == SessionSwitchReason.SessionUnlock)
+        {
+            TriggerWakeOrUnlockRecalibration();
+        }
+    }
+
+    private void OnSystemResumed(object? sender, EventArgs e)
+    {
+        TriggerWakeOrUnlockRecalibration();
+    }
+
+    private void TriggerWakeOrUnlockRecalibration()
+    {
+        if (_disposed || !Settings.Smart.CalibrateOnUnlockOrWake)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(1500).ConfigureAwait(false);
+                if (_disposed)
+                {
+                    return;
+                }
+
+                if (Settings.Mode == BrightnessMode.Smart)
+                {
+                    await EvaluateSmartAsync(forceWeatherRefresh: false, forceCameraCalibration: true).ConfigureAwait(false);
+                }
+                else if (Settings.Mode == BrightnessMode.Camera)
+                {
+                    await SampleCameraAsync(forceApply: false, isUserTriggered: false).ConfigureAwait(false);
+                }
+                else if (Settings.Mode == BrightnessMode.Daylight)
+                {
+                    await EvaluateDaylightAsync(forceWeatherRefresh: false).ConfigureAwait(false);
+                }
+            }
+            catch
+            {
+            }
+        });
+    }
+
     private void OnMonitorsChanged(object? sender, EventArgs e)
     {
-        // When a new monitor is plugged in or wakes from sleep, re-apply active auto-mode brightness.
         if (_disposed)
         {
             return;
         }
 
-        if (Settings.Mode != BrightnessMode.Manual && _lastAppliedAutoBase.HasValue)
+        if (Settings.Mode != BrightnessMode.Manual && _lastAppliedAutoContext is { } ctx)
         {
-            int target = _lastAppliedAutoBase.Value;
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    await _monitorManager.SetAllMonitorsBrightnessAsync(
-                        target,
-                        applyOffsetsAndExclusions: true,
-                        smooth: Settings.SmoothTransitions,
-                        transitionMs: Settings.TransitionDurationMs).ConfigureAwait(false);
+                    await ApplyAutoTargetAsync(ctx.Signal01, ctx.BaseBrightness, ctx.MinB, ctx.MaxB, forceApply: true, CancellationToken.None)
+                        .ConfigureAwait(false);
                 }
                 catch
                 {
@@ -470,6 +834,26 @@ public sealed class AutoBrightnessCoordinator : IDisposable
 
         _disposed = true;
         _monitorManager.MonitorsChanged -= OnMonitorsChanged;
+        _monitorManager.SystemResumed -= OnSystemResumed;
+
+        if (_hookSystemEvents)
+        {
+            try
+            {
+                SystemEvents.SessionSwitch -= OnSessionSwitch;
+            }
+            catch
+            {
+            }
+        }
+
+        foreach (var kv in _learnDebounceTokens)
+        {
+            try { kv.Value.Cancel(); } catch { }
+            kv.Value.Dispose();
+        }
+        _learnDebounceTokens.Clear();
+
         _schedulerTimer.Dispose();
         _evalGate.Dispose();
     }

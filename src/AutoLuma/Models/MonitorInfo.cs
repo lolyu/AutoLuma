@@ -8,6 +8,7 @@ public sealed class MonitorInfo : INotifyPropertyChanged
     private int _currentBrightness;
     private int _offset;
     private bool _isExcludedFromAuto;
+    private int _learnedPointCount;
     private string _statusNote = string.Empty;
 
     /// <summary>Stable identifier used for persisting per-monitor offsets and exclusions.</summary>
@@ -68,6 +69,20 @@ public sealed class MonitorInfo : INotifyPropertyChanged
             if (_isExcludedFromAuto != value)
             {
                 _isExcludedFromAuto = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public int LearnedPointCount
+    {
+        get => _learnedPointCount;
+        set
+        {
+            int clamped = Math.Max(0, value);
+            if (_learnedPointCount != clamped)
+            {
+                _learnedPointCount = clamped;
                 OnPropertyChanged();
             }
         }

@@ -63,4 +63,19 @@ public sealed record AmbientLightSample(
     int SuggestedBrightness,
     string AmbientLabel,
     bool Success,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    bool SkippedDueToPrivacy = false,
+    double BackgroundLuma = 0.0,
+    double CenterLuma = 0.0);
+
+public sealed record SmartFusionEvaluation(
+    DateTimeOffset EvaluatedAt,
+    double DaylightSignal01,
+    double? CameraSignal01,
+    double CameraBlendWeight,
+    double FusedSignal01,
+    int SuggestedBrightness,
+    DaylightEvaluation? Daylight,
+    AmbientLightSample? CameraSample,
+    string IndoorNote,
+    string Summary);

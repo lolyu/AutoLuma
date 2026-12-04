@@ -7,6 +7,7 @@ public interface IMonitorManager : IDisposable
     IReadOnlyList<MonitorInfo> Monitors { get; }
 
     event EventHandler? MonitorsChanged;
+    event EventHandler? SystemResumed;
 
     Task RefreshMonitorsAsync(CancellationToken cancellationToken = default);
 

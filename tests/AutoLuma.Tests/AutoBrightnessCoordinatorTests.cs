@@ -14,6 +14,9 @@ public sealed class AutoBrightnessCoordinatorTests
         public List<MonitorInfo> Items { get; } = new();
         public IReadOnlyList<MonitorInfo> Monitors => Items;
         public event EventHandler? MonitorsChanged;
+        public event EventHandler? SystemResumed;
+
+        public void TriggerResume() => SystemResumed?.Invoke(this, EventArgs.Empty);
 
         public Task RefreshMonitorsAsync(CancellationToken cancellationToken = default)
         {
@@ -78,7 +81,11 @@ public sealed class AutoBrightnessCoordinatorTests
         public Task<IReadOnlyList<CameraDeviceInfo>> GetAvailableCamerasAsync(CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<CameraDeviceInfo>>(new[] { new CameraDeviceInfo("cam1", "Integrated Camera", true) });
 
-        public Task<AmbientLightSample> CaptureSampleAsync(CameraSettings settings, CancellationToken ct = default)
+        public Task<AmbientLightSample> CaptureSampleAsync(
+            CameraSettings settings,
+            double? currentScreenBrightness01 = null,
+            bool respectPrivacyGuard = true,
+            CancellationToken ct = default)
             => Task.FromResult(NextSample);
     }
 
@@ -127,7 +134,11 @@ public sealed class AutoBrightnessCoordinatorTests
         };
         var cam = new FakeCameraSensor();
 
-        var coord = new AutoBrightnessCoordinator(settings, settingsService, monitors, loc, weather, cam, () => fixedNow);
+        var coord = new AutoBrightnessCoordinator(
+            settings, settingsService, monitors, loc, weather, cam,
+            clock: () => fixedNow,
+            learnDebounceMs: 0,
+            hookSystemEvents: false);
         return (coord, monitors, weather, cam, tempPath);
     }
 
@@ -206,6 +217,44 @@ public sealed class AutoBrightnessCoordinatorTests
             await coord.SetManualMonitorBrightnessAsync("mon-laptop", 55);
             Assert.Equal(BrightnessMode.Manual, coord.Settings.Mode);
             Assert.Equal(55, monitors.Items[0].CurrentBrightness);
+        }
+        finally
+        {
+            coord.Dispose();
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public async Task SmartModeWithAdaptiveLearning_LearnsPerMonitorPreferenceAndHonorsIt()
+    {
+        var afternoon = new DateTimeOffset(2026, 12, 4, 14, 30, 0, TimeSpan.FromHours(11));
+        var (coord, monitors, _, cam, tempFile) = CreateHarness(afternoon);
+        try
+        {
+            coord.Settings.AdaptiveLearningEnabled = true;
+            coord.Settings.ManualDragBehavior = ManualDragBehavior.LearnPreference;
+            cam.NextSample = new AmbientLightSample(afternoon, "cam1", "Integrated Camera", 0.50, 0.50, -6, 0.50, 55, "Moderate", true);
+
+            await coord.SetModeAsync(BrightnessMode.Smart);
+            Assert.NotNull(coord.LastSmartEvaluation);
+            int initialExtBrightness = monitors.Items[1].CurrentBrightness;
+
+            // User drags laptop monitor to 82% -> stays in Smart mode and records personal preference for laptop only.
+            await coord.SetManualMonitorBrightnessAsync("mon-laptop", 82);
+            Assert.Equal(BrightnessMode.Smart, coord.Settings.Mode);
+            Assert.Equal(1, monitors.Items[0].LearnedPointCount);
+            Assert.Equal(0, monitors.Items[1].LearnedPointCount);
+
+            // Re-evaluating Smart mode at the same light level honors 82% on laptop while leaving external monitor unchanged.
+            await coord.EvaluateSmartAsync(forceWeatherRefresh: false, forceCameraCalibration: true);
+            Assert.Equal(82, monitors.Items[0].CurrentBrightness);
+            Assert.Equal(initialExtBrightness, monitors.Items[1].CurrentBrightness);
+
+            // Resetting the learned curve restores the default Smart target.
+            await coord.ResetMonitorLearnedCurveAsync("mon-laptop");
+            Assert.Equal(0, monitors.Items[0].LearnedPointCount);
+            Assert.Equal(coord.LastSmartEvaluation!.SuggestedBrightness, monitors.Items[0].CurrentBrightness);
         }
         finally
         {

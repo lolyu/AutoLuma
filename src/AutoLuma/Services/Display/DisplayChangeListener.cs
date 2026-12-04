@@ -14,9 +14,11 @@ internal sealed class DisplayChangeListener : IDisposable
     private readonly IntPtr _deviceNotifyHandle;
     private readonly IntPtr _powerNotifyHandle;
     private readonly Timer _debounceTimer;
+    private readonly Timer _resumeTimer;
     private bool _disposed;
 
     public event EventHandler? DisplayEnvironmentChanged;
+    public event EventHandler? SystemResumed;
 
     public DisplayChangeListener()
     {
@@ -33,6 +35,7 @@ internal sealed class DisplayChangeListener : IDisposable
         _hwndSource.AddHook(WndProc);
 
         _debounceTimer = new Timer(_ => OnDebouncedChange(), null, Timeout.Infinite, Timeout.Infinite);
+        _resumeTimer = new Timer(_ => OnDebouncedResume(), null, Timeout.Infinite, Timeout.Infinite);
 
         var dbi = new DEV_BROADCAST_DEVICEINTERFACE
         {
@@ -80,6 +83,7 @@ internal sealed class DisplayChangeListener : IDisposable
                 if (powerEvent is PBT_APMRESUMEAUTOMATIC or PBT_APMRESUMESUSPEND)
                 {
                     ScheduleNotification(delayMs: 2000);
+                    ScheduleResume(delayMs: 3000);
                 }
                 else if (powerEvent == PBT_POWERSETTINGCHANGE && lParam != IntPtr.Zero)
                 {
@@ -88,6 +92,7 @@ internal sealed class DisplayChangeListener : IDisposable
                     {
                         // Display turned back on after idle sleep.
                         ScheduleNotification(delayMs: 1500);
+                        ScheduleResume(delayMs: 2500);
                     }
                 }
                 break;
@@ -104,11 +109,27 @@ internal sealed class DisplayChangeListener : IDisposable
         }
     }
 
+    private void ScheduleResume(int delayMs = 2500)
+    {
+        if (!_disposed)
+        {
+            _resumeTimer.Change(delayMs, Timeout.Infinite);
+        }
+    }
+
     private void OnDebouncedChange()
     {
         if (!_disposed)
         {
             DisplayEnvironmentChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void OnDebouncedResume()
+    {
+        if (!_disposed)
+        {
+            SystemResumed?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -121,6 +142,7 @@ internal sealed class DisplayChangeListener : IDisposable
 
         _disposed = true;
         _debounceTimer.Dispose();
+        _resumeTimer.Dispose();
 
         if (_deviceNotifyHandle != IntPtr.Zero)
         {

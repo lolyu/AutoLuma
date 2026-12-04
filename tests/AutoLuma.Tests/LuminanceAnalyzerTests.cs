@@ -95,4 +95,27 @@ public sealed class LuminanceAnalyzerTests
 
         Assert.Equal(Math.Min(95, neutral.SuggestedBrightness + 15), boosted.SuggestedBrightness);
     }
+
+    [Fact]
+    public void BackgroundWeightedMetering_ReducesScreenGlowFaceBiasInDimRoom()
+    {
+        // Dim background (40) with a bright monitor-lit face in the center (200).
+        byte[] frame = CreateSolidBgraFrame(160, 120, 40, 40, 40);
+        for (int y = 40; y < 105; y++)
+        {
+            for (int x = 42; x < 118; x++)
+            {
+                int idx = (y * 160 + x) * 4;
+                frame[idx] = 200;
+                frame[idx + 1] = 200;
+                frame[idx + 2] = 200;
+            }
+        }
+
+        var withoutGlowComp = LuminanceAnalyzer.AnalyzeBgraFrame(frame, 160, 120, DefaultCamera, currentScreenBrightness01: 0.0);
+        var withHighScreenGlow = LuminanceAnalyzer.AnalyzeBgraFrame(frame, 160, 120, DefaultCamera, currentScreenBrightness01: 1.0);
+
+        Assert.True(withoutGlowComp.BackgroundLuma < withoutGlowComp.CenterLuma);
+        Assert.True(withHighScreenGlow.TrimmedLuma < withoutGlowComp.TrimmedLuma);
+    }
 }

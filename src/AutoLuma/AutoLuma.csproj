@@ -12,9 +12,11 @@
     <RootNamespace>AutoLuma</RootNamespace>
     <Product>AutoLuma</Product>
     <Description>Adaptive Windows display brightness controller with manual, daylight/weather, and camera ambient-light modes.</Description>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <ApplicationIcon>Assets\AutoLuma.ico</ApplicationIcon>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF apps require PerMonitorV2 in app.manifest; suppress the WinForms-only WFAC010 analyzer notice. -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

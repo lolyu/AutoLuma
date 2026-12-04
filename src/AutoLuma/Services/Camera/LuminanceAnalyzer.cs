@@ -5,12 +5,17 @@ namespace AutoLuma.Services.Camera;
 public readonly record struct LuminanceAnalysisResult(
     double MeanLuma,
     double TrimmedLuma,
+    double BackgroundLuma,
+    double CenterLuma,
     double AmbientLevel01,
     int SuggestedBrightness,
     string AmbientLabel);
 
 /// <summary>
-/// Pure perceptual luminance analysis for BGRA8 webcam frames, with optional UVC auto-exposure compensation.
+/// Perceptual luminance analyzer for BGRA8 webcam frames featuring:
+/// 1. Background-weighted regional metering (prioritizing ceiling/walls over monitor-lit face),
+/// 2. Screen-glow feedback compensation so brighter monitors don't self-amplify,
+/// 3. Weber–Fechner logarithmic scene-illuminance mapping using UVC Exposure EV.
 /// </summary>
 public static class LuminanceAnalyzer
 {
@@ -21,28 +26,42 @@ public static class LuminanceAnalyzer
         CameraSettings settings,
         double? exposureEv = null,
         double? exposureMinEv = null,
-        double? exposureMaxEv = null)
+        double? exposureMaxEv = null,
+        double? currentScreenBrightness01 = null)
     {
         if (width <= 0 || height <= 0 || bgraBytes.Length < width * height * 4)
         {
-            return new LuminanceAnalysisResult(0, 0, 0, settings.MinBrightness, "Unknown");
+            return new LuminanceAnalysisResult(0, 0, 0, 0, 0, settings.MinBrightness, "Unknown");
         }
 
-        // Sample up to ~4000 pixels across the frame, ignoring outer 10% borders where lens vignetting is strongest.
-        int xStart = width / 10;
-        int xEnd = Math.Max(xStart + 1, width - xStart);
-        int yStart = height / 10;
-        int yEnd = Math.Max(yStart + 1, height - yStart);
+        // Ignore outer 4% extreme corner vignetting, sample up to ~3000 pixels across the frame.
+        int marginX = Math.Max(0, width / 25);
+        int marginY = Math.Max(0, height / 25);
+        int xStart = marginX;
+        int xEnd = Math.Max(xStart + 1, width - marginX);
+        int yStart = marginY;
+        int yEnd = Math.Max(yStart + 1, height - marginY);
 
         int strideX = Math.Max(1, (xEnd - xStart) / 64);
         int strideY = Math.Max(1, (yEnd - yStart) / 48);
 
-        var samples = new List<double>(3072);
-        double sum = 0.0;
+        // Center region corresponds to typical seated user's face & upper torso (lit directly by the monitor).
+        // Periphery (top 28% ceiling/wall + left/right 22% strips) reflects true ambient room light.
+        double centerLeft = width * 0.22;
+        double centerRight = width * 0.78;
+        double centerTop = height * 0.28;
+        double centerBottom = height * 0.92;
+
+        var allSamples = new List<double>(3072);
+        var bgSamples = new List<double>(2048);
+        var centerSamples = new List<double>(1536);
+        double totalSum = 0.0;
 
         for (int y = yStart; y < yEnd; y += strideY)
         {
             int rowOffset = y * width * 4;
+            bool inCenterY = y >= centerTop && y <= centerBottom;
+
             for (int x = xStart; x < xEnd; x += strideX)
             {
                 int idx = rowOffset + x * 4;
@@ -52,31 +71,44 @@ public static class LuminanceAnalyzer
 
                 // Rec. 709 perceived luminance normalized to 0..1.
                 double luma = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
-                samples.Add(luma);
-                sum += luma;
+                allSamples.Add(luma);
+                totalSum += luma;
+
+                if (inCenterY && x >= centerLeft && x <= centerRight)
+                {
+                    centerSamples.Add(luma);
+                }
+                else
+                {
+                    bgSamples.Add(luma);
+                }
             }
         }
 
-        if (samples.Count == 0)
+        if (allSamples.Count == 0)
         {
-            return new LuminanceAnalysisResult(0, 0, 0, settings.MinBrightness, "Unknown");
+            return new LuminanceAnalysisResult(0, 0, 0, 0, 0, settings.MinBrightness, "Unknown");
         }
 
-        double meanLuma = sum / samples.Count;
+        double meanLuma = totalSum / allSamples.Count;
+        double overallTrimmed = ComputeTrimmedMean(allSamples, trimFraction: 0.10);
+        double bgTrimmed = bgSamples.Count >= 16 ? ComputeTrimmedMean(bgSamples, trimFraction: 0.12) : overallTrimmed;
+        double centerTrimmed = centerSamples.Count >= 16 ? ComputeTrimmedMean(centerSamples, trimFraction: 0.10) : overallTrimmed;
 
-        // Trimmed mean (drop darkest 10% and brightest 10%) prevents a single bright lamp or dark silhouette from skewing the reading.
-        samples.Sort();
-        int trim = samples.Count / 10;
-        int count = Math.Max(1, samples.Count - 2 * trim);
-        double trimmedSum = 0.0;
-        for (int i = trim; i < trim + count; i++)
+        // Compensate center region for screen-glow reflected off the user's face in dim rooms.
+        double compensatedCenter = centerTrimmed;
+        if (currentScreenBrightness01.HasValue)
         {
-            trimmedSum += samples[i];
+            double screenFrac = Math.Clamp(currentScreenBrightness01.Value, 0.0, 1.0);
+            double dimnessFactor = Math.Clamp(1.0 - bgTrimmed, 0.2, 1.0);
+            double glowSubtraction = 0.09 * screenFrac * dimnessFactor;
+            compensatedCenter = Math.Max(0.0, centerTrimmed - glowSubtraction);
         }
 
-        double trimmedLuma = trimmedSum / count;
+        // Background-weighted effective luminance (70% room background, 30% compensated center).
+        double effectiveLuma = 0.70 * bgTrimmed + 0.30 * compensatedCenter;
 
-        double ambientLevel = ComputeAmbientLevel01(trimmedLuma, exposureEv, exposureMinEv, exposureMaxEv);
+        double ambientLevel = ComputeAmbientLevel01(effectiveLuma, exposureEv, exposureMinEv, exposureMaxEv);
 
         int minB = Math.Clamp(settings.MinBrightness, 0, 100);
         int maxB = Math.Clamp(settings.MaxBrightness, minB, 100);
@@ -87,60 +119,77 @@ public static class LuminanceAnalyzer
 
         return new LuminanceAnalysisResult(
             MeanLuma: Math.Round(meanLuma, 3),
-            TrimmedLuma: Math.Round(trimmedLuma, 3),
+            TrimmedLuma: Math.Round(effectiveLuma, 3),
+            BackgroundLuma: Math.Round(bgTrimmed, 3),
+            CenterLuma: Math.Round(centerTrimmed, 3),
             AmbientLevel01: Math.Round(ambientLevel, 3),
             SuggestedBrightness: suggested,
             AmbientLabel: ClassifyAmbientLevel(ambientLevel));
     }
 
     internal static double ComputeAmbientLevel01(
-        double trimmedLuma,
+        double effectiveLuma,
         double? exposureEv,
         double? exposureMinEv,
         double? exposureMaxEv)
     {
-        double clampedLuma = Math.Clamp(trimmedLuma, 0.0, 1.0);
+        double clampedLuma = Math.Clamp(effectiveLuma, 0.0, 1.0);
 
-        // Almost pitch-black image regardless of exposure (e.g. dark room or privacy shutter closed).
+        // Almost pitch-black image regardless of exposure (e.g., dark room or closed privacy shutter).
         if (clampedLuma < 0.04)
         {
             return 0.0;
         }
 
-        // Perceptual image-only luminance mapping.
-        double imageScore = Math.Pow(clampedLuma, 0.72);
+        // Weber–Fechner logarithmic perception curve for image-only fallback.
+        double imageScore = Math.Log(1.0 + clampedLuma * 9.0) / Math.Log(10.0);
 
-        // If the camera reports UVC exposure EV (log2 seconds, typically -11 very bright to -1 very dark):
-        // Scene luminance scales proportionally to Luma / 2^EV => log2(Luma) - EV.
+        // When UVC exposure EV (log2 shutter seconds, e.g. -11 bright sunlight to -1 very dark) is reported:
+        // Scene illuminance scales as linearLuma / 2^EV => log2(Illuminance) = log2(linearLuma) - EV.
         if (exposureEv.HasValue && exposureMinEv.HasValue && exposureMaxEv.HasValue
             && exposureMaxEv.Value > exposureMinEv.Value + 1.0)
         {
             double ev = Math.Clamp(exposureEv.Value, exposureMinEv.Value, exposureMaxEv.Value);
 
-            // More negative EV = shorter shutter = brighter ambient room.
-            // Normalize shutter-implied scene brightness across the practical indoor/daylight range.
+            double linearLuma = Math.Max(0.002, clampedLuma * clampedLuma);
+            double sceneStops = Math.Log2(linearLuma) - ev;
+
             double practicalDarkEv = Math.Min(exposureMaxEv.Value, -2.0);
             double practicalBrightEv = Math.Max(exposureMinEv.Value, -10.0);
-            if (practicalDarkEv <= practicalBrightEv)
+            if (practicalDarkEv <= practicalBrightEv + 1.0)
             {
                 practicalDarkEv = exposureMaxEv.Value;
                 practicalBrightEv = exposureMinEv.Value;
             }
 
-            double evScore = Math.Clamp((practicalDarkEv - ev) / (practicalDarkEv - practicalBrightEv), 0.0, 1.0);
+            double minStops = Math.Log2(0.22 * 0.22) - practicalDarkEv;
+            double maxStops = Math.Log2(0.80 * 0.80) - practicalBrightEv;
+            double logLuxScore = Math.Clamp((sceneStops - minStops) / Math.Max(1.0, maxStops - minStops), 0.0, 1.0);
 
-            // Blend exposure-compensated scene brightness (60%) with perceptual image luminance (40%).
-            // If the image is very dark (< 0.25) even at max exposure, pull downward proportionally.
-            double blended = 0.60 * evScore + 0.40 * imageScore;
-            if (clampedLuma < 0.22)
+            double blended = 0.75 * logLuxScore + 0.25 * imageScore;
+            if (clampedLuma < 0.20)
             {
-                blended *= clampedLuma / 0.22;
+                blended *= clampedLuma / 0.20;
             }
 
             return Math.Clamp(blended, 0.0, 1.0);
         }
 
         return Math.Clamp(imageScore, 0.0, 1.0);
+    }
+
+    private static double ComputeTrimmedMean(List<double> values, double trimFraction)
+    {
+        values.Sort();
+        int trim = (int)(values.Count * trimFraction);
+        int count = Math.Max(1, values.Count - 2 * trim);
+        double sum = 0.0;
+        for (int i = trim; i < trim + count; i++)
+        {
+            sum += values[i];
+        }
+
+        return sum / count;
     }
 
     public static string ClassifyAmbientLevel(double level01) => level01 switch

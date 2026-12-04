@@ -2,63 +2,138 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AutoLuma Settings"
-        Icon="pack://application:,,,/Assets/AutoLuma.ico"
-        Width="740"
-        Height="560"
-        MinWidth="660"
-        MinHeight="480"
+        Icon="pack://application:,,,/AutoLuma;component/Assets/AutoLuma.ico"
+        Width="900"
+        Height="660"
+        MinWidth="760"
+        MinHeight="540"
         WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
         Background="{DynamicResource SurfaceBgBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}">
-    <Grid>
+    <Grid Background="{DynamicResource SurfaceBgBrush}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="180" />
+            <ColumnDefinition Width="216" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- Sidebar Navigation -->
+        <!-- Fluent Sidebar Navigation -->
         <Border Grid.Column="0"
-                Background="{DynamicResource PillBgBrush}"
+                Background="{DynamicResource SidebarBgBrush}"
                 BorderBrush="{DynamicResource BorderSubtleBrush}"
                 BorderThickness="0,0,1,0"
-                Padding="12">
+                Padding="14,16">
             <StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="6,6,6,18">
-                    <TextBlock Text="☀" FontSize="18" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0" />
-                    <TextBlock Text="AutoLuma" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <StackPanel Orientation="Horizontal" Margin="8,4,8,20">
+                    <Viewbox Width="20" Height="20" Margin="0,0,9,0" VerticalAlignment="Center">
+                        <Canvas Width="24" Height="24">
+                            <Path Data="{StaticResource IconSun}"
+                                  Stroke="{DynamicResource AccentBrush}"
+                                  StrokeThickness="2"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" />
+                        </Canvas>
+                    </Viewbox>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="AutoLuma" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="v1.1 · Adaptive Brightness" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
                 </StackPanel>
 
-                <RadioButton x:Name="NavMonitors" GroupName="SettingsNav" Style="{StaticResource ModePillRadioStyle}"
-                             Content="🖥  Monitors" IsChecked="True" HorizontalContentAlignment="Left" Margin="0,0,0,6" Click="NavRadio_Click" />
-                <RadioButton x:Name="NavDaylight" GroupName="SettingsNav" Style="{StaticResource ModePillRadioStyle}"
-                             Content="☀  Daylight Mode" HorizontalContentAlignment="Left" Margin="0,0,0,6" Click="NavRadio_Click" />
-                <RadioButton x:Name="NavCamera" GroupName="SettingsNav" Style="{StaticResource ModePillRadioStyle}"
-                             Content="📷  Camera Mode" HorizontalContentAlignment="Left" Margin="0,0,0,6" Click="NavRadio_Click" />
-                <RadioButton x:Name="NavGeneral" GroupName="SettingsNav" Style="{StaticResource ModePillRadioStyle}"
-                             Content="⚙  General" HorizontalContentAlignment="Left" Margin="0,0,0,6" Click="NavRadio_Click" />
+                <RadioButton x:Name="NavMonitors" GroupName="SettingsNav" Style="{StaticResource NavItemRadioStyle}" IsChecked="True" Margin="0,0,0,4" Click="NavRadio_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Viewbox Width="15" Height="15" Margin="0,0,10,0">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="{StaticResource IconMonitor}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="Monitors &amp; Curves" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
+
+                <RadioButton x:Name="NavSmart" GroupName="SettingsNav" Style="{StaticResource NavItemRadioStyle}" Margin="0,0,0,4" Click="NavRadio_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Viewbox Width="15" Height="15" Margin="0,0,10,0">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="{StaticResource IconSparkle}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.8" StrokeLineJoin="Round" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="Smart Hybrid" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
+
+                <RadioButton x:Name="NavDaylight" GroupName="SettingsNav" Style="{StaticResource NavItemRadioStyle}" Margin="0,0,0,4" Click="NavRadio_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Viewbox Width="15" Height="15" Margin="0,0,10,0">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="{StaticResource IconSun}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="Daylight &amp; Weather" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
+
+                <RadioButton x:Name="NavCamera" GroupName="SettingsNav" Style="{StaticResource NavItemRadioStyle}" Margin="0,0,0,4" Click="NavRadio_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Viewbox Width="15" Height="15" Margin="0,0,10,0">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="{StaticResource IconCamera}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.8" StrokeLineJoin="Round" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="Camera Sensor" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
+
+                <RadioButton x:Name="NavGeneral" GroupName="SettingsNav" Style="{StaticResource NavItemRadioStyle}" Margin="0,0,0,4" Click="NavRadio_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Viewbox Width="15" Height="15" Margin="0,0,10,0">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="{StaticResource IconSettings}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="General" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
             </StackPanel>
         </Border>
 
         <!-- Content Pages -->
-        <Grid Grid.Column="1" Margin="20">
+        <Grid Grid.Column="1" Margin="26,22,26,20">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- PAGE 1: MONITORS -->
+            <!-- PAGE 1: MONITORS & ADAPTIVE CURVES -->
             <ScrollViewer x:Name="MonitorsPage" Grid.Row="0" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <Grid Margin="0,0,0,12">
-                        <StackPanel>
-                            <TextBlock Text="Connected Displays" FontSize="18" FontWeight="Bold" />
-                            <TextBlock Text="Configure per-monitor brightness offsets and auto-mode exclusions."
-                                       FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                <StackPanel Margin="0,0,6,0">
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                            <TextBlock Text="Connected Displays &amp; Learned Curves" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="20" FontWeight="SemiBold" />
+                            <TextBlock Text="Adjust per-monitor offsets, auto exclusions, and view each monitor's personal adaptive brightness curve."
+                                       FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
                         </StackPanel>
-                        <Button HorizontalAlignment="Right" VerticalAlignment="Center"
+                        <Button Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                 Style="{StaticResource SecondaryButtonStyle}"
-                                Content="↻ Refresh Displays"
-                                Click="RefreshMonitors_Click" />
+                                Padding="14,7"
+                                Click="RefreshMonitors_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Viewbox Width="13" Height="13" Margin="0,0,6,0">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource IconRefresh}" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="Refresh Displays" />
+                            </StackPanel>
+                        </Button>
                     </Grid>
 
                     <ItemsControl x:Name="MonitorSettingsList">
@@ -67,49 +142,124 @@
                                 <Border Background="{DynamicResource CardBgBrush}"
                                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="10"
-                                        Padding="14,12"
-                                        Margin="0,0,0,10">
+                                        CornerRadius="12"
+                                        Padding="16,14"
+                                        Margin="0,0,0,12">
                                     <Grid>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
 
-                                        <Grid Grid.Row="0" Margin="0,0,0,8">
-                                            <StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding FriendlyName}" FontSize="14" FontWeight="SemiBold" />
-                                                    <Border Background="{DynamicResource PillBgBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0">
-                                                        <TextBlock Text="{Binding ControlMethodLabel}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    </Border>
+                                        <Grid Grid.Row="0" Margin="0,0,0,10">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Viewbox Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="{Binding IconGeometry}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                                    </Canvas>
+                                                </Viewbox>
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding FriendlyName}" FontSize="14.5" FontWeight="SemiBold" />
+                                                        <Border Background="{DynamicResource PillBgBrush}" CornerRadius="5" Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding ControlMethodLabel}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding HardwareSummary}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
                                                 </StackPanel>
-                                                <TextBlock Text="{Binding HardwareSummary}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
                                             </StackPanel>
                                             <CheckBox HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                      Content="Exclude from Auto modes"
-                                                      Foreground="{DynamicResource TextPrimaryBrush}"
+                                                      Style="{StaticResource ToggleSwitchStyle}"
+                                                      Content="Exclude from Auto"
                                                       IsChecked="{Binding ExcludedFromAuto, Mode=TwoWay}"
                                                       IsEnabled="{Binding IsControllable}" />
                                         </Grid>
 
-                                        <Grid Grid.Row="1" IsEnabled="{Binding IsControllable}">
+                                        <Grid Grid.Row="1" IsEnabled="{Binding IsControllable}" Margin="0,0,0,10">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="130" />
+                                                <ColumnDefinition Width="136" />
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="52" />
+                                                <ColumnDefinition Width="56" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Auto Offset" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Text="Auto Offset" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
                                             <Slider Grid.Column="1" Style="{StaticResource FluentSliderStyle}"
                                                     Minimum="-50" Maximum="50" TickFrequency="5" IsSnapToTickEnabled="False"
                                                     Value="{Binding Offset, Mode=TwoWay}" />
                                             <TextBlock Grid.Column="2" Text="{Binding OffsetDisplay}" VerticalAlignment="Center"
-                                                       HorizontalAlignment="Right" FontWeight="SemiBold" FontSize="12.5" />
+                                                       HorizontalAlignment="Right" FontWeight="SemiBold" FontSize="13" />
                                         </Grid>
 
-                                        <TextBlock Grid.Row="2" Text="{Binding StatusNote}" Visibility="{Binding StatusNoteVisibility}"
-                                                   FontSize="11" Foreground="{DynamicResource WarningBrush}" Margin="0,6,0,0" />
+                                        <!-- Personal Adaptive Learning Curve Mini-Graph -->
+                                        <Border Grid.Row="2"
+                                                Visibility="{Binding CurveSectionVisibility}"
+                                                Background="{DynamicResource PillBgBrush}"
+                                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="12,10">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                        <TextBlock Text="Personal Adaptive Curve" FontSize="12.5" FontWeight="SemiBold" />
+                                                        <Border Background="{DynamicResource SmartBadgeBgBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding LearnedSummaryBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource SmartBadgeFgBrush}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding LearnedHelpText}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                                                    <Button Style="{StaticResource SecondaryButtonStyle}"
+                                                            Content="Reset Learned Curve"
+                                                            HorizontalAlignment="Left"
+                                                            Padding="10,4"
+                                                            Margin="0,8,0,0"
+                                                            IsEnabled="{Binding HasLearnedPoints}"
+                                                            Tag="{Binding Id}"
+                                                            Click="ResetMonitorCurve_Click" />
+                                                </StackPanel>
+
+                                                <Border Grid.Column="1" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                                    <Grid Width="220" Height="70">
+                                                        <!-- Subtle gridlines -->
+                                                        <Line X1="0" Y1="17" X2="220" Y2="17" Stroke="{DynamicResource GraphGridBrush}" StrokeThickness="1" />
+                                                        <Line X1="0" Y1="35" X2="220" Y2="35" Stroke="{DynamicResource GraphGridBrush}" StrokeThickness="1" />
+                                                        <Line X1="0" Y1="53" X2="220" Y2="53" Stroke="{DynamicResource GraphGridBrush}" StrokeThickness="1" />
+                                                        <!-- Baseline dashed line -->
+                                                        <Polyline Points="{Binding BaselineGraphPoints}" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.2" StrokeDashArray="3 3" Opacity="0.55" />
+                                                        <!-- Personalized curve -->
+                                                        <Polyline Points="{Binding LearnedGraphPoints}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.4" StrokeLineJoin="Round" />
+                                                        <!-- Learned anchor dots -->
+                                                        <ItemsControl ItemsSource="{Binding AnchorDots}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <Canvas Width="220" Height="70" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemContainerStyle>
+                                                                <Style TargetType="ContentPresenter">
+                                                                    <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                                                    <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                                                </Style>
+                                                            </ItemsControl.ItemContainerStyle>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Ellipse Width="7" Height="7" Fill="{DynamicResource SmartBadgeFgBrush}" Stroke="{DynamicResource CardBgBrush}" StrokeThickness="1.5" ToolTip="{Binding Tooltip}" />
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                        <TextBlock Text="Dark" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Left" VerticalAlignment="Bottom" />
+                                                        <TextBlock Text="Bright" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                                                    </Grid>
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+
+                                        <TextBlock Grid.Row="3" Text="{Binding StatusNote}" Visibility="{Binding StatusNoteVisibility}"
+                                                   FontSize="11.5" Foreground="{DynamicResource WarningBrush}" Margin="0,6,0,0" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -118,51 +268,134 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- PAGE 2: DAYLIGHT MODE -->
+            <!-- PAGE 2: SMART HYBRID MODE -->
+            <ScrollViewer x:Name="SmartPage" Grid.Row="0" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,6,0">
+                    <TextBlock Text="Smart Hybrid Mode" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="20" FontWeight="SemiBold" />
+                    <TextBlock Text="Uses smooth Daylight + Weather as the baseline, periodically calibrated by your room camera (detecting lamps or closed blinds) and personalized with Adaptive Learning."
+                               FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,16" />
+
+                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Hybrid Fusion Tuning" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12" />
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="200" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="68" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Camera Calibration Interval" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <Slider x:Name="SmartIntervalSlider" Grid.Column="1" Style="{StaticResource FluentSliderStyle}" Minimum="5" Maximum="60" ValueChanged="SmartSlider_ValueChanged" />
+                                <TextBlock x:Name="SmartIntervalLabel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="200" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="68" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Indoor Camera Influence" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <Slider x:Name="SmartBlendSlider" Grid.Column="1" Style="{StaticResource FluentSliderStyle}" Minimum="0" Maximum="100" ValueChanged="SmartSlider_ValueChanged" />
+                                <TextBlock x:Name="SmartBlendLabel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="200" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="68" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Indoor Sample Decay" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <Slider x:Name="SmartDecaySlider" Grid.Column="1" Style="{StaticResource FluentSliderStyle}" Minimum="15" Maximum="180" ValueChanged="SmartSlider_ValueChanged" />
+                                <TextBlock x:Name="SmartDecayLabel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Smart Triggers &amp; Privacy" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12" />
+
+                            <CheckBox x:Name="SmartWakeCheckBox"
+                                      Style="{StaticResource ToggleSwitchStyle}"
+                                      Content="Re-calibrate indoor lighting automatically on PC unlock or wake from sleep"
+                                      Margin="0,0,0,12" />
+
+                            <CheckBox x:Name="SmartPrivacyGuardCheckBox"
+                                      Style="{StaticResource ToggleSwitchStyle}"
+                                      Content="Never touch webcam while another app is using camera or microphone (Teams / Zoom)" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="16,14">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Live Smart Fusion Preview" FontSize="13.5" FontWeight="SemiBold" />
+                                <TextBlock x:Name="SmartPreviewText" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" Margin="0,4,12,0"
+                                           Text="Click Test Smart Mode to blend current outdoor weather with an indoor camera calibration." />
+                            </StackPanel>
+                            <Button x:Name="TestSmartButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}"
+                                    Content="Test Smart Mode" Padding="14,7" VerticalAlignment="Center" Click="TestSmart_Click" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- PAGE 3: DAYLIGHT MODE -->
             <ScrollViewer x:Name="DaylightPage" Grid.Row="0" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <TextBlock Text="Daylight &amp; Weather Mode" FontSize="18" FontWeight="Bold" />
+                <StackPanel Margin="0,0,6,0">
+                    <TextBlock Text="Daylight &amp; Weather Mode" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="20" FontWeight="SemiBold" />
                     <TextBlock Text="Adapts brightness using solar elevation and live weather from Open-Meteo (no API key required)."
-                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,14" />
+                               FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,16" />
 
                     <!-- Location Card -->
                     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,12">
+                            BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Text="Location" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock Text="Location" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10" />
 
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                <RadioButton x:Name="LocationAutoRadio" GroupName="LocMode" Content="Auto-detect (Windows / IP)"
-                                             Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,18,0"
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                <RadioButton x:Name="LocationAutoRadio" GroupName="LocMode" Style="{StaticResource FluentRadioButtonStyle}"
+                                             Content="Auto-detect (Windows / IP)" Margin="0,0,22,0"
                                              Checked="LocationMode_Changed" />
-                                <RadioButton x:Name="LocationManualRadio" GroupName="LocMode" Content="Manual City / Coordinates"
-                                             Foreground="{DynamicResource TextPrimaryBrush}"
+                                <RadioButton x:Name="LocationManualRadio" GroupName="LocMode" Style="{StaticResource FluentRadioButtonStyle}"
+                                             Content="Manual City / Coordinates"
                                              Checked="LocationMode_Changed" />
                             </StackPanel>
 
                             <StackPanel x:Name="ManualCityPanel">
-                                <Grid Margin="0,0,0,8">
+                                <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBox x:Name="CitySearchBox" Style="{StaticResource FluentTextBoxStyle}"
-                                             ToolTip="Enter city name (e.g. Sydney, Seattle, Tokyo)" />
+                                             ToolTip="Enter city name (e.g. Melbourne, Seattle, Tokyo)" />
                                     <Button Grid.Column="1" Style="{StaticResource SecondaryButtonStyle}"
                                             Content="Search City" Margin="8,0,0,0" Click="SearchCity_Click" />
                                 </Grid>
 
                                 <ListBox x:Name="CityResultsList"
                                          Visibility="Collapsed"
-                                         MaxHeight="110"
+                                         MaxHeight="116"
                                          Background="{DynamicResource InputBgBrush}"
                                          Foreground="{DynamicResource TextPrimaryBrush}"
                                          BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                         Margin="0,0,0,8"
+                                         Margin="0,0,0,10"
                                          SelectionChanged="CityResultsList_SelectionChanged">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding DisplayLabel}" Padding="4,2" />
+                                            <TextBlock Text="{Binding DisplayLabel}" Padding="6,3" />
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
@@ -176,15 +409,15 @@
                                         <ColumnDefinition Width="1.4*" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="Latitude" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                        <TextBlock Text="Latitude" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
                                         <TextBox x:Name="LatitudeBox" Style="{StaticResource FluentTextBoxStyle}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Text="Longitude" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                        <TextBlock Text="Longitude" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
                                         <TextBox x:Name="LongitudeBox" Style="{StaticResource FluentTextBoxStyle}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="4">
-                                        <TextBlock Text="Display Name" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                        <TextBlock Text="Display Name" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
                                         <TextBox x:Name="LocationNameBox" Style="{StaticResource FluentTextBoxStyle}" />
                                     </StackPanel>
                                 </Grid>
@@ -194,39 +427,39 @@
 
                     <!-- Daylight Curve Card -->
                     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,12">
+                            BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Text="Brightness Curve &amp; Weather" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <TextBlock Text="Brightness Curve &amp; Weather" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12" />
 
-                            <Grid Margin="0,0,0,8">
+                            <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="180" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="52" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Nighttime Minimum" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Nighttime Minimum" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <Slider x:Name="DaylightMinSlider" Grid.Column="1" Style="{StaticResource FluentSliderStyle}" Minimum="0" Maximum="90" ValueChanged="DaylightSlider_ValueChanged" />
                                 <TextBlock x:Name="DaylightMinLabel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" />
                             </Grid>
 
-                            <Grid Margin="0,0,0,8">
+                            <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="180" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="52" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Sunny Peak Maximum" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Sunny Peak Maximum" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <Slider x:Name="DaylightMaxSlider" Grid.Column="1" Style="{StaticResource FluentSliderStyle}" Minimum="10" Maximum="100" ValueChanged="DaylightSlider_ValueChanged" />
                                 <TextBlock x:Name="DaylightMaxLabel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" />
                             </Grid>
 
                             <Grid Margin="0,0,0,4">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="180" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="52" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Weather Sensitivity" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Weather Sensitivity" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <Slider x:Name="WeatherSensSlider" Grid.Column="1" Style="{StaticResource FluentSliderStyle}" Minimum="0" Maximum="100" ValueChanged="DaylightSlider_ValueChanged" />
                                 <TextBlock x:Name="WeatherSensLabel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" />
                             </Grid>
@@ -235,94 +468,104 @@
 
                     <!-- Daylight Live Test -->
                     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="14">
+                            BorderThickness="1" CornerRadius="12" Padding="16,14">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="Live Daylight Preview" FontSize="13" FontWeight="SemiBold" />
-                                <TextBlock x:Name="DaylightPreviewText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
-                                           TextWrapping="Wrap" Margin="0,4,10,0" Text="Click Test Now to evaluate current solar elevation &amp; weather." />
+                                <TextBlock Text="Live Daylight Preview" FontSize="13.5" FontWeight="SemiBold" />
+                                <TextBlock x:Name="DaylightPreviewText" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" Margin="0,4,12,0" Text="Click Test Now to evaluate current solar elevation &amp; weather." />
                             </StackPanel>
                             <Button x:Name="TestDaylightButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}"
-                                    Content="Test Now" VerticalAlignment="Center" Click="TestDaylight_Click" />
+                                    Content="Test Now" Padding="14,7" VerticalAlignment="Center" Click="TestDaylight_Click" />
                         </Grid>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- PAGE 3: CAMERA MODE -->
+            <!-- PAGE 4: CAMERA SENSOR -->
             <ScrollViewer x:Name="CameraPage" Grid.Row="0" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <TextBlock Text="Camera Ambient Mode" FontSize="18" FontWeight="Bold" />
-                    <TextBlock Text="Periodically samples room brightness using an RGB camera and immediately releases it. Photos are never saved to disk."
-                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,14" />
+                <StackPanel Margin="0,0,6,0">
+                    <TextBlock Text="Camera Ambient Sensor" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="20" FontWeight="SemiBold" />
+                    <TextBlock Text="Uses background-weighted metering, screen-glow compensation, and logarithmic EV photometer math. Photos stay strictly in RAM and are never saved."
+                               FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,16" />
 
                     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,12">
+                            BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Text="Camera Device &amp; Schedule" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <TextBlock Text="Camera Device &amp; Schedule" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12" />
 
-                            <Grid Margin="0,0,0,10">
+                            <Grid Margin="0,0,0,12">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="165" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="RGB Camera" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                <ComboBox x:Name="CameraComboBox" Grid.Column="1" DisplayMemberPath="Name" SelectedValuePath="Id" Height="30" />
-                                <Button Grid.Column="2" Style="{StaticResource SecondaryButtonStyle}" Content="↻" Width="34" Margin="8,0,0,0" Click="RefreshCameras_Click" ToolTip="Rescan cameras" />
+                                <TextBlock Text="RGB Camera" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <ComboBox x:Name="CameraComboBox" Grid.Column="1" DisplayMemberPath="Name" SelectedValuePath="Id" Height="34" />
+                                <Button Grid.Column="2" Style="{StaticResource SecondaryButtonStyle}" Width="36" Height="34" Padding="0" Margin="8,0,0,0" Click="RefreshCameras_Click" ToolTip="Rescan cameras">
+                                    <Viewbox Width="14" Height="14">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Data="{StaticResource IconRefresh}" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Button>
                             </Grid>
 
-                            <Grid Margin="0,0,0,4">
+                            <Grid Margin="0,0,0,12">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="165" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="68" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Sample Interval" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Camera-Only Interval" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <Slider x:Name="CameraIntervalSlider" Grid.Column="1" Style="{StaticResource FluentSliderStyle}" Minimum="1" Maximum="30" ValueChanged="CameraSlider_ValueChanged" />
                                 <TextBlock x:Name="CameraIntervalLabel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" />
                             </Grid>
+
+                            <CheckBox x:Name="CameraPrivacyGuardCheckBox"
+                                      Style="{StaticResource ToggleSwitchStyle}"
+                                      Content="Pause camera sampling while another app uses webcam or microphone" />
                         </StackPanel>
                     </Border>
 
                     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,12">
+                            BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Text="Calibration &amp; Bounds" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <TextBlock Text="Calibration &amp; Bounds" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12" />
 
-                            <Grid Margin="0,0,0,8">
+                            <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="165" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="52" />
+                                    <ColumnDefinition Width="56" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Dark Room Minimum" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Dark Room Minimum" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <Slider x:Name="CameraMinSlider" Grid.Column="1" Style="{StaticResource FluentSliderStyle}" Minimum="0" Maximum="90" ValueChanged="CameraSlider_ValueChanged" />
                                 <TextBlock x:Name="CameraMinLabel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" />
                             </Grid>
 
-                            <Grid Margin="0,0,0,8">
+                            <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="165" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="52" />
+                                    <ColumnDefinition Width="56" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Bright Room Maximum" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Bright Room Maximum" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <Slider x:Name="CameraMaxSlider" Grid.Column="1" Style="{StaticResource FluentSliderStyle}" Minimum="10" Maximum="100" ValueChanged="CameraSlider_ValueChanged" />
                                 <TextBlock x:Name="CameraMaxLabel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" />
                             </Grid>
 
                             <Grid Margin="0,0,0,4">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="165" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="52" />
+                                    <ColumnDefinition Width="56" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Sensitivity Bias" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Sensitivity Bias" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <Slider x:Name="CameraBiasSlider" Grid.Column="1" Style="{StaticResource FluentSliderStyle}" Minimum="-30" Maximum="30" ValueChanged="CameraSlider_ValueChanged" />
                                 <TextBlock x:Name="CameraBiasLabel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" />
                             </Grid>
@@ -331,76 +574,91 @@
 
                     <!-- Camera Live Test -->
                     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="14">
+                            BorderThickness="1" CornerRadius="12" Padding="16,14">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="Live Camera Calibration Test" FontSize="13" FontWeight="SemiBold" />
-                                <TextBlock x:Name="CameraPreviewText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
-                                           TextWrapping="Wrap" Margin="0,4,10,0" Text="Click Test Capture to take a single in-memory reading from the selected RGB camera." />
+                                <TextBlock Text="Live Camera Calibration Test" FontSize="13.5" FontWeight="SemiBold" />
+                                <TextBlock x:Name="CameraPreviewText" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" Margin="0,4,12,0" Text="Click Test Capture to take a single in-memory reading from the selected RGB camera." />
                             </StackPanel>
                             <Button x:Name="TestCameraButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}"
-                                    Content="Test Capture" VerticalAlignment="Center" Click="TestCamera_Click" />
+                                    Content="Test Capture" Padding="14,7" VerticalAlignment="Center" Click="TestCamera_Click" />
                         </Grid>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- PAGE 4: GENERAL -->
+            <!-- PAGE 5: GENERAL -->
             <ScrollViewer x:Name="GeneralPage" Grid.Row="0" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <TextBlock Text="General Settings" FontSize="18" FontWeight="Bold" />
-                    <TextBlock Text="Appearance, startup behavior, and transition preferences."
-                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,14" />
+                <StackPanel Margin="0,0,6,0">
+                    <TextBlock Text="General Settings" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="20" FontWeight="SemiBold" />
+                    <TextBlock Text="Appearance, adaptive learning behavior, startup, and transition preferences."
+                               FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,16" />
 
                     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,12">
+                            BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="0,0,0,12">
                         <StackPanel>
-                            <Grid Margin="0,0,0,12">
+                            <TextBlock Text="Personalization &amp; Learning" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12" />
+
+                            <CheckBox x:Name="AdaptiveLearningCheckBox"
+                                      Style="{StaticResource ToggleSwitchStyle}"
+                                      Content="Enable Adaptive Learning (personalize per-monitor curves from manual tweaks)"
+                                      Margin="0,0,0,14" />
+
+                            <Grid Margin="0,0,0,14">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="190" />
+                                    <ColumnDefinition Width="210" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="App Theme" VerticalAlignment="Center" FontSize="12.5" />
-                                <ComboBox x:Name="ThemeComboBox" Grid.Column="1" Height="30">
+                                <TextBlock Text="Slider Drag in Auto Mode" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <ComboBox x:Name="DragBehaviorComboBox" Grid.Column="1" Height="34">
+                                    <ComboBoxItem Content="Learn my preference &amp; stay in Auto (Recommended)" Tag="LearnPreference" />
+                                    <ComboBoxItem Content="Adjust monitor offset &amp; stay in Auto" Tag="AdjustMonitorOffset" />
+                                    <ComboBoxItem Content="Switch to Manual mode" Tag="SwitchToManual" />
+                                </ComboBox>
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="210" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="App Theme" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <ComboBox x:Name="ThemeComboBox" Grid.Column="1" Height="34">
                                     <ComboBoxItem Content="Follow Windows" Tag="System" />
                                     <ComboBoxItem Content="Dark" Tag="Dark" />
                                     <ComboBoxItem Content="Light" Tag="Light" />
                                 </ComboBox>
                             </Grid>
+                        </StackPanel>
+                    </Border>
 
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="190" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Manual Slider in Auto Mode" VerticalAlignment="Center" FontSize="12.5" />
-                                <ComboBox x:Name="DragBehaviorComboBox" Grid.Column="1" Height="30">
-                                    <ComboBoxItem Content="Switch to Manual mode" Tag="SwitchToManual" />
-                                    <ComboBoxItem Content="Keep Auto mode &amp; adjust monitor offset" Tag="AdjustMonitorOffset" />
-                                </ComboBox>
-                            </Grid>
+                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="16,14">
+                        <StackPanel>
+                            <TextBlock Text="Startup &amp; Transitions" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12" />
 
                             <CheckBox x:Name="LaunchStartupCheckBox"
+                                      Style="{StaticResource ToggleSwitchStyle}"
                                       Content="Launch AutoLuma automatically when Windows starts"
-                                      Foreground="{DynamicResource TextPrimaryBrush}"
-                                      Margin="0,0,0,10" />
+                                      Margin="0,0,0,12" />
 
                             <CheckBox x:Name="SmoothTransitionsCheckBox"
-                                      Content="Smoothly animate auto-brightness transitions"
-                                      Foreground="{DynamicResource TextPrimaryBrush}"
-                                      Margin="0,0,0,10" />
+                                      Style="{StaticResource ToggleSwitchStyle}"
+                                      Content="Smoothly animate automatic brightness transitions"
+                                      Margin="0,0,0,12" />
 
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="190" />
+                                    <ColumnDefinition Width="210" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="58" />
+                                    <ColumnDefinition Width="64" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Transition Duration" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Transition Duration" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <Slider x:Name="TransitionMsSlider" Grid.Column="1" Style="{StaticResource FluentSliderStyle}" Minimum="150" Maximum="2000" ValueChanged="TransitionSlider_ValueChanged" />
                                 <TextBlock x:Name="TransitionMsLabel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" />
                             </Grid>
@@ -410,13 +668,15 @@
             </ScrollViewer>
 
             <!-- Bottom Save / Close Bar -->
-            <Grid Grid.Row="1" Margin="0,14,0,0">
-                <TextBlock x:Name="SaveFeedbackText" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource SuccessBrush}" />
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Close" Click="Close_Click" Margin="0,0,8,0" />
-                    <Button Style="{StaticResource AccentButtonStyle}" Content="Save &amp; Apply" Click="SaveAndApply_Click" />
-                </StackPanel>
-            </Grid>
+            <Border Grid.Row="1" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0" Margin="0,14,0,0">
+                <Grid>
+                    <TextBlock x:Name="SaveFeedbackText" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource SuccessBrush}" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Close" Padding="16,7" Click="Close_Click" Margin="0,0,10,0" />
+                        <Button Style="{StaticResource AccentButtonStyle}" Content="Save &amp; Apply" Padding="18,7" Click="SaveAndApply_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </Window>

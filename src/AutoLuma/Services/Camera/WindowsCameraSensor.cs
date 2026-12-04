@@ -81,11 +81,34 @@ public sealed class WindowsCameraSensor : ICameraBrightnessSensor
         return results;
     }
 
-    public async Task<AmbientLightSample> CaptureSampleAsync(CameraSettings settings, CancellationToken cancellationToken = default)
+    public async Task<AmbientLightSample> CaptureSampleAsync(
+        CameraSettings settings,
+        double? currentScreenBrightness01 = null,
+        bool respectPrivacyGuard = true,
+        CancellationToken cancellationToken = default)
     {
         await _captureGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (respectPrivacyGuard
+                && settings.SkipWhenCameraOrMicInUse
+                && MediaActivityDetector.IsCameraOrMicInUseByAnotherApp(out string? activeApp))
+            {
+                return new AmbientLightSample(
+                    CapturedAt: DateTimeOffset.Now,
+                    CameraId: string.Empty,
+                    CameraName: "Paused",
+                    MeanLuma: 0,
+                    TrimmedLuma: 0,
+                    ExposureEv: null,
+                    AmbientLevel01: 0,
+                    SuggestedBrightness: 50,
+                    AmbientLabel: "Paused",
+                    Success: false,
+                    ErrorMessage: $"Camera paused while {activeApp} is using webcam/mic.",
+                    SkippedDueToPrivacy: true);
+            }
+
             var cameras = await GetAvailableCamerasAsync(cancellationToken).ConfigureAwait(false);
             if (cameras.Count == 0)
             {
@@ -101,7 +124,7 @@ public sealed class WindowsCameraSensor : ICameraBrightnessSensor
 
             selected ??= cameras[0];
 
-            return await CaptureFromCameraAsync(selected, settings, cancellationToken).ConfigureAwait(false);
+            return await CaptureFromCameraAsync(selected, settings, currentScreenBrightness01, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -125,6 +148,7 @@ public sealed class WindowsCameraSensor : ICameraBrightnessSensor
     private static async Task<AmbientLightSample> CaptureFromCameraAsync(
         CameraDeviceInfo camera,
         CameraSettings settings,
+        double? currentScreenBrightness01,
         CancellationToken cancellationToken)
     {
         MediaFrameSourceGroup? targetGroup = null;
@@ -324,7 +348,8 @@ public sealed class WindowsCameraSensor : ICameraBrightnessSensor
             settings,
             exposureEv,
             exposureMinEv,
-            exposureMaxEv);
+            exposureMaxEv,
+            currentScreenBrightness01);
 
         return new AmbientLightSample(
             CapturedAt: DateTimeOffset.Now,
@@ -336,7 +361,11 @@ public sealed class WindowsCameraSensor : ICameraBrightnessSensor
             AmbientLevel01: analysis.AmbientLevel01,
             SuggestedBrightness: analysis.SuggestedBrightness,
             AmbientLabel: analysis.AmbientLabel,
-            Success: true);
+            Success: true,
+            ErrorMessage: null,
+            SkippedDueToPrivacy: false,
+            BackgroundLuma: analysis.BackgroundLuma,
+            CenterLuma: analysis.CenterLuma);
     }
 
     private static void TryReadExposure(

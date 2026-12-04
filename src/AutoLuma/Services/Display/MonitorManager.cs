@@ -40,6 +40,7 @@ public sealed class MonitorManager : IMonitorManager
     private bool _disposed;
 
     public event EventHandler? MonitorsChanged;
+    public event EventHandler? SystemResumed;
 
     public IReadOnlyList<MonitorInfo> Monitors
     {
@@ -66,6 +67,13 @@ public sealed class MonitorManager : IMonitorManager
                     if (!_disposed)
                     {
                         await RefreshMonitorsAsync().ConfigureAwait(false);
+                    }
+                };
+                _changeListener.SystemResumed += (_, _) =>
+                {
+                    if (!_disposed)
+                    {
+                        SystemResumed?.Invoke(this, EventArgs.Empty);
                     }
                 };
             }
@@ -526,7 +534,8 @@ public sealed class MonitorManager : IMonitorManager
             MinHardwareLevel = minLevel,
             MaxHardwareLevel = maxLevel,
             Offset = pref.Offset,
-            IsExcludedFromAuto = pref.ExcludedFromAuto
+            IsExcludedFromAuto = pref.ExcludedFromAuto,
+            LearnedPointCount = pref.LearnedCurvePoints.Count
         };
     }
 

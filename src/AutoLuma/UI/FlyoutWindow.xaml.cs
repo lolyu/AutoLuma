@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using AutoLuma.Models;
 using AutoLuma.Services;
@@ -19,7 +20,9 @@ public partial class FlyoutWindow : Window
         private int _brightness;
         private bool _suppressUserCallback;
         private bool _isAutoMode;
+        private bool _adaptiveLearningEnabled;
         private int _offset;
+        private int _learnedCount;
         private bool _isExcluded;
         private string _statusNote = string.Empty;
 
@@ -28,7 +31,9 @@ public partial class FlyoutWindow : Window
         public string FriendlyName => Model.FriendlyName;
         public bool IsControllable => Model.IsControllable;
         public string ControlBadge => Model.ControlMethodLabel;
-        public string IconGlyph => Model.IsInternal ? "💻" : "🖥";
+
+        public Geometry? IconGeometry => Application.Current?.TryFindResource(
+            Model.IsInternal ? "IconLaptop" : "IconMonitor") as Geometry;
 
         public int Brightness
         {
@@ -54,8 +59,17 @@ public partial class FlyoutWindow : Window
 
         public string BrightnessText => IsControllable ? $"{Brightness}%" : "—";
 
+        public Visibility LearnedBadgeVisibility =>
+            _isAutoMode && _adaptiveLearningEnabled && IsControllable && !_isExcluded && _learnedCount > 0
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+        public string LearnedBadgeText => _learnedCount == 1 ? "Learned" : $"Learned · {_learnedCount}";
+
         public Visibility AutoBadgeVisibility =>
-            _isAutoMode && IsControllable ? Visibility.Visible : Visibility.Collapsed;
+            _isAutoMode && IsControllable && (_isExcluded || _offset != 0 || _learnedCount == 0)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
 
         public string AutoBadgeText
         {
@@ -66,7 +80,7 @@ public partial class FlyoutWindow : Window
                     return "Excluded";
                 }
 
-                return _offset == 0 ? "Auto" : (_offset > 0 ? $"Auto +{_offset}%" : $"Auto {_offset}%");
+                return _offset == 0 ? "Auto" : (_offset > 0 ? $"+{_offset}%" : $"{_offset}%");
             }
         }
 
@@ -87,15 +101,16 @@ public partial class FlyoutWindow : Window
         public Visibility StatusNoteVisibility =>
             string.IsNullOrWhiteSpace(StatusNote) ? Visibility.Collapsed : Visibility.Visible;
 
-        public FlyoutMonitorItem(MonitorInfo model, bool isAutoMode, Action<string, int> onUserBrightnessChanged)
+        public FlyoutMonitorItem(MonitorInfo model, bool isAutoMode, bool adaptiveLearningEnabled, Action<string, int> onUserBrightnessChanged)
         {
             Model = model;
             _isAutoMode = isAutoMode;
+            _adaptiveLearningEnabled = adaptiveLearningEnabled;
             _onUserBrightnessChanged = onUserBrightnessChanged;
-            SyncFromModel(isAutoMode);
+            SyncFromModel(isAutoMode, adaptiveLearningEnabled);
         }
 
-        public void SyncFromModel(bool isAutoMode)
+        public void SyncFromModel(bool isAutoMode, bool adaptiveLearningEnabled)
         {
             _suppressUserCallback = true;
             try
@@ -108,15 +123,21 @@ public partial class FlyoutWindow : Window
                 }
 
                 bool badgeChanged = _isAutoMode != isAutoMode
+                    || _adaptiveLearningEnabled != adaptiveLearningEnabled
                     || _offset != Model.Offset
+                    || _learnedCount != Model.LearnedPointCount
                     || _isExcluded != Model.IsExcludedFromAuto;
 
                 _isAutoMode = isAutoMode;
+                _adaptiveLearningEnabled = adaptiveLearningEnabled;
                 _offset = Model.Offset;
+                _learnedCount = Model.LearnedPointCount;
                 _isExcluded = Model.IsExcludedFromAuto;
 
                 if (badgeChanged)
                 {
+                    OnPropertyChanged(nameof(LearnedBadgeVisibility));
+                    OnPropertyChanged(nameof(LearnedBadgeText));
                     OnPropertyChanged(nameof(AutoBadgeVisibility));
                     OnPropertyChanged(nameof(AutoBadgeText));
                 }
@@ -160,6 +181,9 @@ public partial class FlyoutWindow : Window
 
         _monitorManager.MonitorsChanged += (_, _) => Dispatcher.InvokeAsync(RebuildMonitorList);
         _coordinator.StateChanged += (_, _) => Dispatcher.InvokeAsync(RefreshAllState);
+        ThemeService.ThemeApplied += (_, _) => Dispatcher.InvokeAsync(ApplyWindowChromeTheme);
+
+        SourceInitialized += (_, _) => ApplyWindowChromeTheme();
 
         _countdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _countdownTimer.Tick += (_, _) => UpdateCountdownLabel();
@@ -174,6 +198,13 @@ public partial class FlyoutWindow : Window
 
         RebuildMonitorList();
         RefreshAllState();
+    }
+
+    private void ApplyWindowChromeTheme()
+    {
+        bool isDark = !ThemeService.ShouldUseLightTheme(_coordinator.Settings.Theme);
+        var borderColor = ThemeService.GetBorderColor(_coordinator.Settings.Theme);
+        WindowBackdropHelper.ApplyFluentChrome(this, isDark, useAcrylic: false, borderColor);
     }
 
     public void ToggleNearTray()
@@ -196,10 +227,10 @@ public partial class FlyoutWindow : Window
     public void ShowNearTray()
     {
         RefreshAllState();
-        PositionNearTray();
         Show();
-        Activate();
+        ApplyWindowChromeTheme();
         PositionNearTray();
+        Activate();
         _countdownTimer.Start();
     }
 
@@ -212,14 +243,7 @@ public partial class FlyoutWindow : Window
 
     private void PositionNearTray()
     {
-        Rect workArea = SystemParameters.WorkArea;
-        UpdateLayout();
-
-        double width = ActualWidth > 0 ? ActualWidth : Width;
-        double height = ActualHeight > 0 ? ActualHeight : 280;
-
-        Left = Math.Max(workArea.Left + 8, workArea.Right - width - 6);
-        Top = Math.Max(workArea.Top + 8, workArea.Bottom - height - 6);
+        WindowBackdropHelper.PositionFlyoutNearCursorMonitor(this, marginDips: 12.0);
     }
 
     private void RebuildMonitorList()
@@ -231,11 +255,12 @@ public partial class FlyoutWindow : Window
 
         _items.Clear();
         bool isAuto = _coordinator.Settings.Mode != BrightnessMode.Manual;
+        bool learningOn = _coordinator.Settings.AdaptiveLearningEnabled;
 
         foreach (var mon in _monitorManager.Monitors)
         {
             mon.PropertyChanged += OnMonitorModelPropertyChanged;
-            _items.Add(new FlyoutMonitorItem(mon, isAuto, OnUserMonitorBrightnessChanged));
+            _items.Add(new FlyoutMonitorItem(mon, isAuto, learningOn, OnUserMonitorBrightnessChanged));
         }
 
         NoMonitorsText.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -251,9 +276,10 @@ public partial class FlyoutWindow : Window
         Dispatcher.InvokeAsync(() =>
         {
             bool isAuto = _coordinator.Settings.Mode != BrightnessMode.Manual;
+            bool learningOn = _coordinator.Settings.AdaptiveLearningEnabled;
             foreach (var item in _items)
             {
-                item.SyncFromModel(isAuto);
+                item.SyncFromModel(isAuto, learningOn);
             }
 
             UpdateMasterSlider();
@@ -268,6 +294,7 @@ public partial class FlyoutWindow : Window
         try
         {
             ManualModeRadio.IsChecked = mode == BrightnessMode.Manual;
+            SmartModeRadio.IsChecked = mode == BrightnessMode.Smart;
             DaylightModeRadio.IsChecked = mode == BrightnessMode.Daylight;
             CameraModeRadio.IsChecked = mode == BrightnessMode.Camera;
         }
@@ -277,14 +304,25 @@ public partial class FlyoutWindow : Window
         }
 
         bool isAuto = mode != BrightnessMode.Manual;
+        bool learningOn = _coordinator.Settings.AdaptiveLearningEnabled;
         foreach (var item in _items)
         {
-            item.SyncFromModel(isAuto);
+            item.SyncFromModel(isAuto, learningOn);
         }
 
         UpdateAutoStatusCard(mode);
         UpdateMasterSlider();
-        FooterStatusText.Text = _coordinator.StatusMessage;
+
+        if (!string.IsNullOrWhiteSpace(_coordinator.LastLearningNote) && isAuto)
+        {
+            FooterStatusText.Text = _coordinator.LastLearningNote;
+            FooterStatusText.SetResourceReference(TextBlock.ForegroundProperty, "SuccessBrush");
+        }
+        else
+        {
+            FooterStatusText.Text = _coordinator.StatusMessage;
+            FooterStatusText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        }
 
         if (IsVisible)
         {
@@ -303,7 +341,49 @@ public partial class FlyoutWindow : Window
         AutoStatusCard.Visibility = Visibility.Visible;
         AutoActionButton.IsEnabled = !_coordinator.IsSampling;
 
-        if (mode == BrightnessMode.Daylight)
+        if (mode == BrightnessMode.Smart)
+        {
+            AutoActionButton.Content = _coordinator.IsSampling ? "Calibrating..." : "Calibrate";
+            var smart = _coordinator.LastSmartEvaluation;
+
+            if (smart is null)
+            {
+                AmbientBarRow.Visibility = Visibility.Collapsed;
+                AutoStatusTitleText.Text = "Smart Hybrid Mode";
+                AutoStatusDetailText.Text = _coordinator.IsSampling
+                    ? "Evaluating daylight, weather, and room light..."
+                    : "Combining Daylight + Weather with periodic Camera calibration.";
+                AutoWarningText.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                string loc = smart.Daylight?.LocationName ?? "Smart Hybrid";
+                string temp = smart.Daylight?.Weather?.TemperatureC.HasValue == true
+                    ? $" · {smart.Daylight.Weather.TemperatureC.Value:F0}°C"
+                    : "";
+                AutoStatusTitleText.Text = $"{loc}{temp}  →  {smart.SuggestedBrightness}%";
+
+                string weatherText = smart.Daylight?.Weather is { } w
+                    ? $"{w.WeatherDescription} ({w.CloudCoverPercent:F0}% clouds)"
+                    : (smart.Daylight is not null ? $"Sun {smart.Daylight.SolarElevationDeg:F0}°" : "Indoor only");
+                AutoStatusDetailText.Text = $"{weatherText} · {smart.IndoorNote}";
+
+                AmbientBarRow.Visibility = Visibility.Visible;
+                AmbientProgressBar.Value = Math.Clamp(smart.FusedSignal01 * 100.0, 0, 100);
+                UpdateCountdownLabel();
+
+                if (smart.CameraSample is { SkippedDueToPrivacy: true })
+                {
+                    AutoWarningText.Text = smart.CameraSample.ErrorMessage ?? "Camera paused while mic/webcam is in use.";
+                    AutoWarningText.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    AutoWarningText.Visibility = Visibility.Collapsed;
+                }
+            }
+        }
+        else if (mode == BrightnessMode.Daylight)
         {
             AmbientBarRow.Visibility = Visibility.Collapsed;
             AutoActionButton.Content = _coordinator.IsSampling ? "Updating..." : "Refresh";
@@ -319,11 +399,10 @@ public partial class FlyoutWindow : Window
             }
             else
             {
-                string icon = eval.Weather?.WeatherIconGlyph ?? "☀";
                 string temp = eval.Weather?.TemperatureC.HasValue == true
-                    ? $" • {eval.Weather.TemperatureC.Value:F0}°C"
+                    ? $" · {eval.Weather.TemperatureC.Value:F0}°C"
                     : "";
-                AutoStatusTitleText.Text = $"{icon} {eval.LocationName}{temp}  →  {eval.SuggestedBrightness}%";
+                AutoStatusTitleText.Text = $"{eval.LocationName}{temp}  →  {eval.SuggestedBrightness}%";
                 AutoStatusDetailText.Text = eval.Summary;
 
                 if (eval.Weather is null)
@@ -356,17 +435,17 @@ public partial class FlyoutWindow : Window
                 AmbientBarRow.Visibility = Visibility.Visible;
                 AmbientProgressBar.Value = Math.Clamp(sample.AmbientLevel01 * 100.0, 0, 100);
 
-                AutoStatusTitleText.Text = $"📷 {sample.AmbientLabel} Room  →  {sample.SuggestedBrightness}%";
-                string evPart = sample.ExposureEv.HasValue ? $" • EV {sample.ExposureEv.Value:F1}" : "";
-                AutoStatusDetailText.Text = $"{sample.CameraName} • Luma {sample.TrimmedLuma * 100:F0}%{evPart} • {sample.CapturedAt:HH:mm}";
+                AutoStatusTitleText.Text = $"{sample.AmbientLabel} Room  →  {sample.SuggestedBrightness}%";
+                string evPart = sample.ExposureEv.HasValue ? $" · EV {sample.ExposureEv.Value:F1}" : "";
+                AutoStatusDetailText.Text = $"{sample.CameraName} · Room {sample.BackgroundLuma * 100:F0}%{evPart} · {sample.CapturedAt:HH:mm}";
                 AutoWarningText.Visibility = Visibility.Collapsed;
                 UpdateCountdownLabel();
             }
             else
             {
                 AmbientBarRow.Visibility = Visibility.Collapsed;
-                AutoStatusTitleText.Text = "📷 Camera Ambient Mode";
-                AutoStatusDetailText.Text = $"Every {_coordinator.Settings.Camera.SampleIntervalMinutes} min • Last check {sample.CapturedAt:HH:mm}";
+                AutoStatusTitleText.Text = "Camera Ambient Mode";
+                AutoStatusDetailText.Text = $"Every {_coordinator.Settings.Camera.SampleIntervalMinutes} min · Last check {sample.CapturedAt:HH:mm}";
                 AutoWarningText.Text = sample.ErrorMessage ?? "Camera unavailable.";
                 AutoWarningText.Visibility = Visibility.Visible;
             }
@@ -375,7 +454,7 @@ public partial class FlyoutWindow : Window
 
     private void UpdateCountdownLabel()
     {
-        if (_coordinator.Settings.Mode != BrightnessMode.Camera)
+        if (_coordinator.Settings.Mode is not (BrightnessMode.Camera or BrightnessMode.Smart))
         {
             return;
         }
@@ -390,15 +469,15 @@ public partial class FlyoutWindow : Window
         var remaining = nextAt.Value - DateTimeOffset.Now;
         if (remaining <= TimeSpan.Zero)
         {
-            NextSampleCountdownText.Text = "Soon";
+            NextSampleCountdownText.Text = "Calibrating soon";
         }
         else if (remaining.TotalMinutes >= 1)
         {
-            NextSampleCountdownText.Text = $"Next in {(int)remaining.TotalMinutes}m {remaining.Seconds:D2}s";
+            NextSampleCountdownText.Text = $"Next check {(int)remaining.TotalMinutes}m {remaining.Seconds:D2}s";
         }
         else
         {
-            NextSampleCountdownText.Text = $"Next in {remaining.Seconds}s";
+            NextSampleCountdownText.Text = $"Next check {remaining.Seconds}s";
         }
     }
 
@@ -440,7 +519,11 @@ public partial class FlyoutWindow : Window
         }
 
         BrightnessMode targetMode = BrightnessMode.Manual;
-        if (ReferenceEquals(sender, DaylightModeRadio))
+        if (ReferenceEquals(sender, SmartModeRadio))
+        {
+            targetMode = BrightnessMode.Smart;
+        }
+        else if (ReferenceEquals(sender, DaylightModeRadio))
         {
             targetMode = BrightnessMode.Daylight;
         }
@@ -454,13 +537,17 @@ public partial class FlyoutWindow : Window
 
     private void AutoActionButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_coordinator.Settings.Mode == BrightnessMode.Daylight)
+        if (_coordinator.Settings.Mode == BrightnessMode.Smart)
+        {
+            _ = _coordinator.EvaluateSmartAsync(forceWeatherRefresh: true, forceCameraCalibration: true);
+        }
+        else if (_coordinator.Settings.Mode == BrightnessMode.Daylight)
         {
             _ = _coordinator.EvaluateDaylightAsync(forceWeatherRefresh: true);
         }
         else if (_coordinator.Settings.Mode == BrightnessMode.Camera)
         {
-            _ = _coordinator.SampleCameraAsync(forceApply: true);
+            _ = _coordinator.SampleCameraAsync(forceApply: true, isUserTriggered: true);
         }
     }
 
