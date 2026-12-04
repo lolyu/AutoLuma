@@ -13,8 +13,13 @@
     <Product>AutoLuma</Product>
     <Description>Adaptive Windows display brightness controller with manual, daylight/weather, and camera ambient-light modes.</Description>
     <Version>1.0.0</Version>
+    <ApplicationIcon>Assets\AutoLuma.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\AutoLuma.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />

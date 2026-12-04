@@ -2,6 +2,16 @@
 
 A lightweight, native Windows 11 system-tray brightness controller with **dynamic display hot-plug detection**, **manual per-monitor sliders**, and **two automatic brightness modes** (**Daylight & Weather** and **Camera Ambient**).
 
+## Download & Run (Windows 10 / 11 x64)
+
+Download the latest ready-to-run build from **[GitHub Releases](https://github.com/lolyu/AutoLuma/releases/latest)**:
+
+- **`AutoLuma-v1.0.0-win-x64-standalone.exe`** *(Recommended)* — Single self-contained executable with the .NET 8 runtime bundled. Just download and double-click — no installation or prerequisites needed.
+- **`AutoLuma-v1.0.0-win-x64-portable.zip`** — Lightweight portable package for machines that already have the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) installed.
+- **`SHA256SUMS.txt`** — Checksums to verify downloads.
+
+> **Windows SmartScreen note:** Because releases are currently unsigned open-source builds, Windows may display *"Windows protected your PC"* on first launch. Click **More info → Run anyway** to start AutoLuma. You can also enable **Launch AutoLuma automatically when Windows starts** in **Settings → General**.
+
 ## Features
 
 1. **Dynamic Display Detection & Multi-Monitor Control**
